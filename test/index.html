@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ephemeris tests</title>
+<style>
+body{font:14px/1.4 system-ui,sans-serif;margin:24px;background:#0b0f18;color:#dde2ee}
+h1{font-size:1.2rem;margin:0 0 12px}
+table{border-collapse:collapse}
+td,th{padding:3px 10px;border-bottom:1px solid #223;text-align:left;font-variant-numeric:tabular-nums}
+.fail{color:#ff8a7a}.pass{color:#8fe0a0}
+</style>
+</head>
+<body>
+<h1 id="summary">Running…</h1>
+<table id="out"><thead><tr><th>Group</th><th>Case</th><th>Result</th><th>Detail</th></tr></thead><tbody></tbody></table>
+<script src="../js/vendor/three.min.js"></script>
+<script src="../js/data/satellites.js"></script>
+<script src="../js/ephemeris.js"></script>
+<script src="reference.js"></script>
+<script src="horizons.js"></script>
+<script src="ephemeris.test.js"></script>
+<script>
+const results = runEphemerisTests();
+const label = r => r.ok === null ? 'NOT RUN' : r.ok ? 'pass' : 'FAIL', n = k => results.filter(r => label(r) === k).length;
+document.getElementById('summary').textContent = `${n('pass')} passed, ${n('FAIL')} failed, ${n('NOT RUN')} not run`;
+document.getElementById('summary').className = n('FAIL') || n('NOT RUN') ? 'fail' : 'pass';
+document.title = n('FAIL') ? `FAIL (${n('FAIL')})` : n('NOT RUN') ? 'INCOMPLETE' : 'PASS';
+document.querySelector('#out tbody').innerHTML = results.map(r =>
+  `<tr><td>${r.group}</td><td>${r.name}</td><td class="${r.ok ? 'pass' : 'fail'}">${label(r)}</td><td>${r.detail}</td></tr>`).join('');
+</script>
+</body>
+</html>

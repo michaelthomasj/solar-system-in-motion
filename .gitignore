@@ -1,0 +1,4 @@
+# Horizons replies cached by tools/fit_satellites.py and tools/make_horizons_reference.py
+horizons_cache/
+__pycache__/
+node_modules/

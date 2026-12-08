@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Solar System in Motion — 3D solar system simulator, orrery and sky map</title>
+<meta name="description" content="Interactive 3D model of the Solar System in your browser: planets and 23 moons on their real orbits, the night sky from any place and date, solar and lunar eclipses, NASA spacecraft, and the Sun's path through the Milky Way. Free, no install.">
+<meta name="keywords" content="solar system simulator, orrery, 3D planets, planetarium, night sky map, eclipse finder, ephemeris, three.js, astronomy education">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Solar System in Motion — 3D solar system simulator, orrery and sky map">
+<meta property="og:description" content="Interactive 3D model of the Solar System in your browser: planets and 23 moons on their real orbits, the night sky from any place and date, solar and lunar eclipses, NASA spacecraft, and the Sun's path through the Milky Way. Free, no install.">
+<meta property="og:image" content="https://michaelthomasj.github.io/solar-system-in-motion/docs/screenshot.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#04060c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='9' fill='%23f2c46d'/%3E%3Cellipse cx='32' cy='32' rx='27' ry='11' fill='none' stroke='%238fa0c8' stroke-width='3' transform='rotate(-20 32 32)'/%3E%3Ccircle cx='55' cy='23' r='4' fill='%234f8fd8'/%3E%3C/svg%3E">
+<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<canvas id="scene" aria-label="3D view of the solar system"></canvas>
+<div id="labels"></div>
+<div class="ui">
+  <div class="top">
+    <div class="panel head">
+      <h1>Solar System <span>in Motion</span></h1>
+      <div class="readout"><span>Date <b id="date">—</b></span><span id="frameSpan">Frame <b id="frame">—</b></span></div>
+      <div class="searchrow"><input type="search" id="searchIn" placeholder="Search planets, moons, stars, galaxies, spacecraft, places…" autocomplete="off" aria-label="Search"><div id="searchList" hidden></div></div>
+      <div class="placerow" id="localSpan"><label for="placeSel">Place</label><select id="placeSel"></select><span class="lt">Local time <b id="localT">—</b></span></div>
+      <form class="datejump" id="dateForm">
+        <label for="dateIn">Go to date</label>
+        <input type="date" id="dateIn" min="1000-01-01" max="3000-12-31" required>
+        <button type="submit" class="tog">Go</button>
+        <button type="button" class="tog" id="todayBtn">Today</button>
+        <button type="button" class="tog skybtn" id="skyBtn" aria-pressed="false">Sky view</button>
+        <button type="button" class="tog skybtn" id="eclBtn">Eclipses</button>
+        <button type="button" class="tog skybtn" id="galBtn" aria-pressed="false">Milky Way</button>
+        <button type="button" class="tog skybtn" id="tonightBtn">Tonight</button>
+        <button type="button" class="tog skybtn" id="tourBtn">Tour</button>
+      </form>
+    </div>
+    <div class="panel info" id="info"></div>
+  </div>
+  <div class="panel deck">
+    <div class="row">
+      <button class="play rev" id="rev" aria-pressed="false" aria-label="Run time backwards" title="Run time backwards (R)"><svg viewBox="0 0 14 14"><path d="M7 2 L1 7 L7 12 Z M13 2 L7 7 L13 12 Z"/></svg></button>
+      <button class="play" id="play" aria-label="Pause"><svg viewBox="0 0 14 14" id="playIcon"><rect x="2" y="1" width="3.5" height="12"/><rect x="8.5" y="1" width="3.5" height="12"/></svg></button>
+      <div class="field"><label for="speed">Speed</label><input type="range" id="speed" min="0" max="100" value="56"><span class="val" id="speedVal"></span></div>
+      <div class="field" id="scaleField"><label for="scaleSel">Scale</label>
+        <select id="scaleSel">
+          <option value="0" selected>Fit to screen</option>
+          <option value="1">True sizes</option>
+          <option value="2">True distances</option>
+          <option value="3">True scale 1:1</option>
+        </select></div>
+      <div class="field" id="driftField"><label for="drift">Galactic drift</label>
+        <select id="drift">
+          <option value="0">Off (Sun fixed)</option>
+          <option value="0.005">0.5% of real</option>
+          <option value="0.02" selected>2% of real</option>
+          <option value="0.1">10% of real</option>
+          <option value="1">Real speed</option>
+        </select></div>
+      <div class="field"><label for="jump">Go to</label>
+        <select id="jump">
+          <option value="">Asteroid or comet…</option>
+          <optgroup label="Asteroids &amp; dwarf planets"><option>Ceres</option><option>Vesta</option><option>Pallas</option><option>Bennu</option><option>Apophis</option></optgroup>
+          <optgroup label="Beyond Neptune"><option>Arrokoth</option><option>Eris</option><option>Sedna</option></optgroup>
+          <optgroup label="Comets"><option>Halley</option><option>Encke</option><option value="67P">67P/Churyumov–Gerasimenko</option><option>Swift–Tuttle</option><option>Hale–Bopp</option></optgroup>
+        </select></div>
+      <div class="toggles">
+        <button class="tog" id="tOrbits" aria-pressed="true">Orbits</button>
+        <button class="tog" id="tTrails" aria-pressed="true">Trails</button>
+        <button class="tog" id="tBelts" aria-pressed="true">Belts &amp; cloud</button>
+        <button class="tog" id="tSmall" aria-pressed="true">Asteroids &amp; comets</button>
+        <button class="tog" id="tTides" aria-pressed="false">Tides</button>
+        <button class="tog" id="tCones" aria-pressed="false">Shadow cones</button>
+        <button class="tog" id="tLabels" aria-pressed="true">Labels</button>
+        <button class="tog" id="tPlane" aria-pressed="true">Galactic plane</button>
+        <button class="tog" id="tDSO" aria-pressed="true">Deep sky</button>
+        <button class="tog" id="tCraft" aria-pressed="true">Spacecraft</button>
+        <button class="tog" id="tCompare">Compare sizes</button>
+      </div>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="note">Drag to orbit · scroll or pinch to zoom · click a body to follow it. <span id="scaleNote">Distances are square-root compressed and bodies enlarged so everything fits on one screen.</span> Belt and cloud particles are a representative sample; the named asteroids and comets (dashed orbits) use their real orbits. Planet maps: Solar System Scope (CC BY 4.0), based on NASA mission data. Mars map: NASA/USGS Viking MDIM2.1 colour mosaic. Earth map: NASA Blue Marble Next Generation (January 2004, topography and bathymetry). Moon map: NASA LRO (SVS CGI Moon Kit). Spacecraft models: NASA 3D Resources. <span id="fileNote" hidden>Opened from a file, so the photographic maps and 3D models are off. Serve the folder over HTTP to see them, for example with python -m http.server.</span></div>
+  </div>
+</div>
+
+<script src="js/vendor/three.min.js"></script>
+<script src="js/vendor/OrbitControls.js"></script>
+<script src="js/vendor/GLTFLoader.js"></script>
+<script src="js/vendor/meshopt_decoder.js"></script>
+<script src="js/data/land.js"></script>
+<script src="js/data/sky.js"></script>
+<script src="js/data/moon2k.js"></script>
+<script src="js/data/satellites.js"></script>
+<script src="js/ephemeris.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/textures.js"></script>
+<script src="js/bodies.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/sky.js"></script>
+<script src="js/eclipses.js"></script>
+<script src="js/deepsky.js"></script>
+<script src="js/galaxy.js"></script>
+<script src="js/spacecraft.js"></script>
+<script src="js/stars.js"></script>
+<script src="js/panels.js"></script>
+<script src="js/main.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/planetmaps.js"></script>
+<script src="js/models.js"></script>
+<script src="js/start.js"></script>
+
+</body></html>
