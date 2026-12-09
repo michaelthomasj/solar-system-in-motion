@@ -161,3 +161,91 @@ body.gal .searchrow{display:block}
   h1{font-size:1.05rem}
   .info dl{font-size:.76rem}
 }
+
+/* ---------- Phone layout ----------
+   The phone controls (menu, More, close) are hidden and the sheet wrapper takes no space by default, so
+   wider screens keep the layout above unchanged. Everything else is inside the phone query below:
+   narrow screens, or short touch screens (a phone held sideways). js/mobile.js sets the state classes. */
+.mbtn,.mbar{display:none}
+.msheet{display:contents}
+
+@media (max-width:700px), (max-height:500px) and (hover:none){
+  /* z-index keeps the panels above the scene's label layers, which come later in the page */
+  .ui{z-index:2;gap:8px;touch-action:manipulation;
+    padding-top:max(8px,env(safe-area-inset-top,0px));padding-bottom:max(8px,env(safe-area-inset-bottom,0px));
+    padding-left:max(8px,env(safe-area-inset-left,0px));padding-right:max(8px,env(safe-area-inset-right,0px))}
+  .top{flex-direction:column;align-items:stretch;flex-wrap:nowrap}
+
+  /* Header: title, date and search; place, date picker and views open from ☰ */
+  .head{position:relative;padding:8px 10px 10px 12px;gap:4px}
+  h1{font-size:1rem;padding-right:54px;line-height:1.3}
+  .readout{font-size:.74rem;gap:4px 10px}
+  #frameSpan,.placerow,.datejump{display:none}
+  body.m-menu #frameSpan{display:inline}
+  body.m-menu .placerow,body.m-menu .datejump{display:flex}
+  body.m-menu .head{max-height:calc(100vh - var(--deckH,64px) - 32px);max-height:calc(100dvh - var(--deckH,64px) - 32px);overflow-y:auto}
+  .mbtn{display:inline-grid;place-items:center;min-width:44px;min-height:44px;box-sizing:border-box;padding:0 12px;
+    font:600 .82rem var(--body);color:var(--sun);background:var(--sun-dim);border:1px solid rgba(242,196,109,.55);border-radius:8px;cursor:pointer}
+  .mbtn[aria-expanded=true]{background:var(--sun);color:var(--void)}
+  #mMenu{position:absolute;top:6px;right:6px;font-size:1.15rem;padding:0}
+
+  /* Touch: 44px targets, and 16px text in fields so iPhones don't zoom in on focus */
+  #searchIn,select,.datejump input,.skyform input,.skyform select{font-size:16px}
+  #searchIn{padding:9px 12px}
+  #searchList{max-height:50vh}
+  #searchList button{padding:10px 8px}
+  .tog{padding:10px 12px;font-size:.82rem}
+  .chip{padding:10px 14px 10px 10px}
+  .moonlist button{padding:8px 12px;font-size:.8rem}
+  #skyList button,#tonightList button{padding:8px 10px}
+  .play{width:44px;height:44px}
+  .play.rev{width:40px;height:40px}
+
+  /* Details: a sheet just above the controls, showing only its title row until tapped */
+  .msheet{display:block;position:fixed;z-index:5;pointer-events:none;
+    left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));
+    bottom:calc(var(--deckH,64px) + max(8px,env(safe-area-inset-bottom,0px)) + 8px)}
+  body .msheet .info{pointer-events:auto;width:auto;box-sizing:border-box;overscroll-behavior:contain;
+    max-height:min(55vh,calc(100vh - var(--deckH,64px) - 130px));max-height:min(55dvh,calc(100dvh - var(--deckH,64px) - 130px))}
+  body:not(.m-full) .msheet .info{max-height:56px;overflow:hidden}
+  .msheet .info::before{content:"";justify-self:center;width:36px;height:4px;border-radius:2px;background:rgba(150,170,210,.35);margin:-6px 0 -2px}
+  .msheet .info h2{cursor:pointer;padding-right:44px;min-height:26px;align-items:center}
+  .msheet .info h2 small::after{content:" ▴"}
+  body.m-full .msheet .info h2 small::after{content:" ▾"}
+  .mbar{display:block;position:absolute;top:4px;right:4px;pointer-events:auto}
+  #mInfoClose{border-color:transparent;background:transparent;color:var(--muted);font-size:1rem}
+  .info dd{overflow-wrap:anywhere}
+  body.m-hide .msheet,body.m-menu .msheet,body.m-more .msheet,body:has(#tour:not([hidden])) .msheet{display:none}
+
+  /* Controls: one row (rewind, play, speed, More); the rest opens from More */
+  .deck{padding:8px 10px;gap:8px;max-height:calc(100vh - 140px);max-height:calc(100dvh - 140px);overflow-y:auto;overscroll-behavior:contain}
+  .deck .row{gap:8px 10px}
+  .deck .row > .field:first-of-type{flex:1;min-width:0}
+  .deck .row > .field:first-of-type label{display:none}
+  input[type=range]{flex:1;min-width:70px;width:auto}
+  .val{min-width:0;font-size:.74rem}
+  /* More sits on the first line after the speed slider; the other controls wrap below it, one group per line */
+  #mMore{margin-left:auto;order:1}
+  .deck .row > .field ~ .field{order:2;flex-basis:100%}
+  .deck .row > .toggles{order:3}
+  .deck .row > .field ~ .field,.deck .toggles,.deck .chips,.deck .note{display:none}
+  body.m-more .deck .row > .field ~ .field{display:flex}
+  body.m-more .deck .toggles,body.m-more .deck .chips{display:flex}
+  body.m-more .deck .note{display:block}
+  body.m-more .deck .chips{flex-wrap:wrap;overflow:visible}  /* wrapped, so no side-scroll; also stops the row shrinking inside the height-limited sheet */
+
+  #tour{bottom:calc(var(--deckH,64px) + max(8px,env(safe-area-inset-bottom,0px)) + 16px);max-height:45vh;overflow-y:auto}
+  body.gal #tour{bottom:calc(env(safe-area-inset-bottom,0px) + 16px)}
+}
+
+/* Phone held sideways: header at the top left, details down the right side, controls along the bottom */
+@media (max-height:500px) and (hover:none) and (orientation:landscape){
+  .top{align-items:flex-start}
+  .head{width:min(400px,52vw);box-sizing:border-box}
+  .readout{display:none}
+  body.m-menu .readout{display:flex}
+  .msheet{left:auto;width:min(340px,42vw);top:max(8px,env(safe-area-inset-top,0px));bottom:auto}
+  body .msheet .info{max-height:calc(100vh - var(--deckH,64px) - 40px);max-height:calc(100dvh - var(--deckH,64px) - 40px)}
+  .deck{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px)}
+  #tour{width:min(460px,calc(100% - 32px))}
+}

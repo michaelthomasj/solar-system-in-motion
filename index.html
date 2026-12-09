@@ -39,8 +39,9 @@
         <button type="button" class="tog skybtn" id="tonightBtn">Tonight</button>
         <button type="button" class="tog skybtn" id="tourBtn">Tour</button>
       </form>
+      <button type="button" class="mbtn" id="mMenu" aria-expanded="false" aria-label="Place, date and views">☰</button>
     </div>
-    <div class="panel info" id="info"></div>
+    <div class="msheet" id="mSheet"><div class="panel info" id="info"></div><div class="mbar"><button type="button" class="mbtn" id="mInfoClose" aria-label="Close details">✕</button></div></div>
   </div>
   <div class="panel deck">
     <div class="row">
@@ -82,6 +83,7 @@
         <button class="tog" id="tCraft" aria-pressed="true">Spacecraft</button>
         <button class="tog" id="tCompare">Compare sizes</button>
       </div>
+      <button type="button" class="mbtn" id="mMore" aria-expanded="false">More</button>
     </div>
     <div class="chips" id="chips"></div>
     <div class="note">Drag to orbit · scroll or pinch to zoom · click a body to follow it. <span id="scaleNote">Distances are square-root compressed and bodies enlarged so everything fits on one screen.</span> Belt and cloud particles are a representative sample; the named asteroids and comets (dashed orbits) use their real orbits. Planet maps: Solar System Scope (CC BY 4.0), based on NASA mission data. Mars map: NASA/USGS Viking MDIM2.1 colour mosaic. Earth map: NASA Blue Marble Next Generation (January 2004, topography and bathymetry). Moon map: NASA LRO (SVS CGI Moon Kit). Spacecraft models: NASA 3D Resources. <span id="fileNote" hidden>Opened from a file, so the photographic maps and 3D models are off. Serve the folder over HTTP to see them, for example with python -m http.server.</span></div>
@@ -113,5 +115,6 @@
 <script src="js/planetmaps.js"></script>
 <script src="js/models.js"></script>
 <script src="js/start.js"></script>
+<script src="js/mobile.js"></script>
 
 </body></html>
