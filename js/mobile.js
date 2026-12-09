@@ -32,13 +32,28 @@
     if(PHONE.matches) open(null);
   }).observe(info, {childList: true});
 
-  // A tap on empty space in the scene (not a drag) closes the menus and collapses the details
+  // Choosing something shows its details even when it is the object already selected, whose title does not
+  // change, so the observer above does not see it. Covers labels, search (click or Enter), planet and moon
+  // buttons, and taps on a body in the scene (below). The menu or More sheet closes so the details are visible.
+  function chosen(){ set('m-hide', false); if(PHONE.matches) open(null); }
+  document.addEventListener('click', e => { if(e.target.closest('.lbl, #searchList button, .chip, .moonlist button')) chosen(); }, true);
+  $('searchIn').addEventListener('keydown', e => { if(e.key === 'Enter') chosen(); }, true);
+
+  // A tap on empty space in the scene (not a drag) closes the menus and collapses the details. A tap on a body
+  // selects it (main.js), so it also brings a closed sheet back.
   let down = null;
-  const canvas = $('scene');
+  const canvas = $('scene'), pick = new THREE.Raycaster();
   canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
   canvas.addEventListener('pointerup', e => {
     if(!down || !PHONE.matches) return;
-    if(Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 8){ open(null); set('m-full', false); }
+    if(Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 8){
+      open(null); set('m-full', false);
+      if(!skyMode && !galMode){
+        const r = canvas.getBoundingClientRect();
+        pick.setFromCamera({x: (e.clientX - r.left)/r.width*2 - 1, y: -(e.clientY - r.top)/r.height*2 + 1}, camera);
+        if(pick.intersectObjects(pickables, false).length) chosen();
+      }
+    }
     down = null;
   });
   addEventListener('keydown', e => { if(e.key === 'Escape' && PHONE.matches){ open(null); set('m-full', false); } });
