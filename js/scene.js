@@ -20,11 +20,21 @@ const stars = new THREE.Group();
 stars.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(eclToScene(eqToEcl([1,0,0])), eclToScene(eqToEcl([0,1,0])), eclToScene(eqToEcl([0,0,1]))));
 scene.add(stars);
 
+// Soft radial glow (Sun, galaxy-view Sun). Computed texel by texel rather than drawn with a canvas gradient:
+// Safari dithers canvas gradients and shifts the colour of semi-transparent pixels, which showed up on iPhones
+// as a grid of dark green dots once the glow was magnified. Same stops and straight-alpha interpolation as
+// the gradient it replaces (matches Chromium's rendering of it to within half a colour level).
 function glowTex(){
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const x = c.getContext('2d'); const g = x.createRadialGradient(64,64,0,64,64,64);
-  g.addColorStop(0,'rgba(255,236,190,1)'); g.addColorStop(0.25,'rgba(255,200,110,.55)'); g.addColorStop(1,'rgba(255,170,60,0)');
-  x.fillStyle = g; x.fillRect(0,0,128,128); return new THREE.CanvasTexture(c);
+  const N = 128, d = new Uint8Array(N*N*4);
+  const S = [[0, 255,236,190, 1], [0.25, 255,200,110, 0.55], [1, 255,170,60, 0]];
+  for(let y = 0; y < N; y++) for(let x = 0; x < N; x++){
+    const t = Math.min(1, Math.hypot(x + 0.5 - N/2, y + 0.5 - N/2)/(N/2));
+    const [A, B] = t < S[1][0] ? [S[0], S[1]] : [S[1], S[2]], f = (t - A[0])/(B[0] - A[0]), i = (y*N + x)*4;
+    for(let k = 1; k <= 4; k++) d[i + k - 1] = Math.round((A[k] + (B[k] - A[k])*f)*(k === 4 ? 255 : 1));
+  }
+  const tex = new THREE.DataTexture(d, N, N, THREE.RGBAFormat);
+  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true;
+  tex.needsUpdate = true; return tex;
 }
 function bandTex(base, alt, n){
   const c = document.createElement('canvas'); c.width = 8; c.height = 128;

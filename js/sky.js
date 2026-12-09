@@ -43,8 +43,9 @@ const mwSphere = new THREE.Mesh(new THREE.SphereGeometry(SKY_R.mw, 96, 48), new 
   fragmentShader:`uniform float uNight; uniform mat3 uEqGal; varying vec3 vP;
     void main(){ vec3 g = uEqGal*normalize(vP); float b = asin(clamp(g.z,-1.0,1.0)), l = atan(g.y, g.x);
       float core = 0.5 + 0.5*cos(l);
-      float I = exp(-pow(b/0.13, 2.0))*(0.35 + 0.65*pow(core, 1.6)) + 0.22*exp(-pow(b/0.35, 2.0));
-      I *= 1.0 - 0.5*exp(-pow((b - 0.02)/0.03, 2.0))*smoothstep(-0.2, 0.1, l)*(1.0 - smoothstep(1.2, 1.6, l));
+      float b1 = b/0.13, b2 = b/0.35, b3 = (b - 0.02)/0.03;   // squared directly: pow() of a negative base is undefined in GLSL
+      float I = exp(-b1*b1)*(0.35 + 0.65*pow(core, 1.6)) + 0.22*exp(-b2*b2);
+      I *= 1.0 - 0.5*exp(-b3*b3)*smoothstep(-0.2, 0.1, l)*(1.0 - smoothstep(1.2, 1.6, l));
       gl_FragColor = vec4(vec3(0.78,0.82,1.0)*I*0.17*uNight, 1.0); }`}));
 eqGroup.add(mwSphere);
 
