@@ -33,6 +33,8 @@ function freeOrbit(ctl, cam, axis){
     pointers.add(e.pointerId);
     if(!ctl.enabled || pointers.size > 1 || (e.pointerType === 'mouse' && e.button !== 0) || e.ctrlKey || e.metaKey || e.shiftKey){ drag = null; return; }
     drag = {id: e.pointerId, x: e.clientX, y: e.clientY};
+    // keep receiving this pointer's moves while it crosses labels or panels, and its release wherever it happens
+    try { el.setPointerCapture(e.pointerId); } catch(_) {}
   });
   el.addEventListener('pointermove', e => {
     if(!drag || e.pointerId !== drag.id) return;
@@ -41,7 +43,7 @@ function freeOrbit(ctl, cam, axis){
     drag.x = e.clientX; drag.y = e.clientY;
   });
   const end = e => { pointers.delete(e.pointerId); if(drag && e.pointerId === drag.id) drag = null; };
-  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); el.addEventListener('lostpointercapture', end);
 
   // Each frame applies a share of what is pending and keeps the rest, which gives OrbitControls' glide
   (function tick(){
