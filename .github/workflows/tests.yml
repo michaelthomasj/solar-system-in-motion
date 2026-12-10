@@ -1,4 +1,4 @@
-# Runs the ephemeris regression tests on every push and pull request
+# Runs the ephemeris regression tests and the browser smoke test on every push and pull request
 name: tests
 on: [push, pull_request]
 permissions:
@@ -20,3 +20,29 @@ jobs:
         with:
           node-version: 20
       - run: node test/run-node.js
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      # Pinned so a Playwright release cannot change the result without a commit here
+      - run: npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.65.2
+      - run: npx playwright install --with-deps chromium
+      - run: node test/smoke.mjs
+      - name: Keep screenshots of failed checks
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-screenshots
+          path: test-results/
+          if-no-files-found: ignore
