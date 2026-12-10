@@ -176,6 +176,8 @@ function setGalMode(on){
   labelLayer.hidden = on || skyMode; galLabelLayer.hidden = !on;
   document.body.classList.toggle('gal', on);
   if(on){ renderGalPanel(); if(!galCam.userData.seen){ galCam.userData.seen = true; galCam.position.set(SUN_G.x - 60, 700, SUN_G.z + 500); galFly(new THREE.Vector3(), 1150, galV(-0.35, -0.2, 1)); } }
-  else { dsoSel = null; renderInfo(); }
+  // A camera move only advances while this view is open; drop one still running, or it would finish the next
+  // time the view opens (e.g. after the tour leaves the Milky Way mid-flight)
+  else { galAnim = null; dsoSel = null; renderInfo(); }
 }
 $('galBtn').addEventListener('click', () => setGalMode(!galMode));

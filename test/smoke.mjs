@@ -81,13 +81,16 @@ const title = page => page.locator('#info h2').first().textContent();
 const evalJS = (page, js) => page.evaluate(js);
 
 // Drag up by half the canvas height in two strokes, which turns the camera 180° and so carries it over a pole.
-// Each stroke starts on a visible part of the 3D canvas (not under a panel) with room above it.
+// Each stroke starts on a visible part of the 3D canvas, clear of panels, with room above it.
 // Returns the sign of camera.up.y before and after.
 async function poleDrag(s, touch){
   const {page} = s;
   const start = await evalJS(page, `(() => {
     const c = renderer.domElement, r = c.getBoundingClientRect(), x = r.left + r.width/2;
-    for(let y = r.top + r.height*0.9; y > r.top + r.height*0.3; y -= 4) if(document.elementFromPoint(x, y) === c) return {x, y, h: r.height};
+    // Clear canvas for 24 px around the start: a point on the edge of a panel can land on the panel instead
+    // (the phone's control bar shifts by a pixel as its speed readout changes)
+    const free = y => [-24, 0, 24].every(d => document.elementFromPoint(x, y + d) === c);
+    for(let y = r.top + r.height*0.9; y > r.top + r.height*0.3; y -= 4) if(free(y)) return {x, y, h: r.height};
     return null;
   })()`);
   if(!start) throw new Error('no free spot on the canvas to start a drag');
@@ -187,6 +190,8 @@ async function phone(browser){
     await page.tap('#mMore'); return open && !(await hasClass('m-more'));
   });
   await check(s, 'one-finger drag over the pole', async () => {
+    // The Eclipses panel opened above is still expanded over the middle of the screen; close it as a person would
+    if(await page.locator('#mInfoClose').isVisible()) await page.tap('#mInfoClose');
     const d = await poleDrag(s, true);
     return d.finite && d.after === -d.before && `camera.up.y sign ${d.before} → ${d.after}`;
   });
