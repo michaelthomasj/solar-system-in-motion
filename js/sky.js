@@ -7,11 +7,82 @@ const skyScene = new THREE.Scene();
 const skyCam = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 1, 2000);
 skyCam.rotation.order = 'YXZ';
 let skyMode = false, skyFov = 70, skyYaw = 180*D2R, skyPitch = 20*D2R, skyAnim = null;
-const OBS = {name:"New York", lat:40.71, lon:-74.01, tz:-5};
+// tz: standard UTC offset (hours), used as-is when there is no zone. zone: IANA time zone; when set, the
+// offset for any date comes from the browser's time-zone database, so daylight saving time is included.
+const OBS = {name:"New York", lat:40.71, lon:-74.01, tz:-5, zone:"America/New_York"};
+// [name, latitude, longitude, standard UTC offset, IANA time zone]. The South Pole station keeps New Zealand time.
 const PRESETS = [
-  ["New York", 40.71, -74.01, -5], ["Durham, NC", 35.99, -78.90, -5], ["San Francisco", 37.77, -122.42, -8], ["London", 51.51, -0.13, 0], ["Reykjavík", 64.15, -21.94, 0], ["Bangalore, India", 12.97, 77.59, 5.5], ["Tokyo", 35.68, 139.69, 9],
-  ["Sydney", -33.87, 151.21, 10], ["Cape Town", -33.92, 18.42, 2], ["Quito (equator)", -0.18, -78.47, -5],
-  ["Mauna Kea", 19.82, -155.47, -10], ["Atacama Desert", -24.63, -70.40, -4], ["North Pole", 90, 0, 0], ["South Pole", -90, 0, 12]];
+  ["New York", 40.71, -74.01, -5, "America/New_York"], ["Durham, NC", 35.99, -78.90, -5, "America/New_York"], ["San Francisco", 37.77, -122.42, -8, "America/Los_Angeles"], ["London", 51.51, -0.13, 0, "Europe/London"], ["Reykjavík", 64.15, -21.94, 0, "Atlantic/Reykjavik"], ["Bangalore, India", 12.97, 77.59, 5.5, "Asia/Kolkata"], ["Tokyo", 35.68, 139.69, 9, "Asia/Tokyo"],
+  ["Sydney", -33.87, 151.21, 10, "Australia/Sydney"], ["Cape Town", -33.92, 18.42, 2, "Africa/Johannesburg"], ["Quito (equator)", -0.18, -78.47, -5, "America/Guayaquil"],
+  ["Mauna Kea", 19.82, -155.47, -10, "Pacific/Honolulu"], ["Atacama Desert", -24.63, -70.40, -4, "America/Santiago"], ["North Pole", 90, 0, 0], ["South Pole", -90, 0, 12, "Pacific/Auckland"]];
+
+// ---- time zones ----
+// Hours east of UTC in an IANA zone at instant ms (Unix ms): the zone's own clock reading, read back as if
+// it were UTC, minus the instant. Memoised per quarter hour, since offsets only change on those boundaries.
+const _tzFmt = {}, _tzMemo = new Map();
+function zoneOffsetH(zone, ms){
+  const key = zone + '|' + Math.floor(ms/900000);
+  let v = _tzMemo.get(key); if(v !== undefined) return v;
+  try {
+    const f = _tzFmt[zone] || (_tzFmt[zone] = new Intl.DateTimeFormat('en-US', {timeZone: zone, hourCycle: 'h23',
+      year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric'}));
+    const p = {}; for(const x of f.formatToParts(new Date(ms))) p[x.type] = +x.value;
+    const d = new Date(0); d.setUTCFullYear(p.year, p.month - 1, p.day); d.setUTCHours(p.hour, p.minute, p.second, 0);
+    v = Math.round((d.getTime() - Math.floor(ms/1000)*1000)/60000)/60;
+  } catch(e){ v = NaN; }          // unknown zone or no Intl support: fall back to the fixed offset
+  if(_tzMemo.size > 4000) _tzMemo.clear();
+  _tzMemo.set(key, v); return v;
+}
+// UTC offset (hours) at the chosen place at simT-style time t (days from J2000, UT)
+function tzAt(t){ if(OBS.zone){ const h = zoneOffsetH(OBS.zone, J2000 + t*86400000); if(isFinite(h)) return h; } return OBS.tz; }
+// UT of a local clock time L (local days from J2000): the offset is looked up at the first guess, then again
+// at the corrected instant, which settles it except inside the skipped or repeated hour of a clock change
+function localToUT(L){ const t = L - tzAt(L)/24; return L - tzAt(t)/24; }
+// True when the place is on daylight (summer) time at t: its offset is above the smaller of January's and July's
+function isDST(t){
+  if(!OBS.zone) return false;
+  const y = new Date(J2000 + t*86400000).getUTCFullYear(), jan = Date.UTC(y, 0, 15), jul = Date.UTC(y, 6, 15);
+  const a = zoneOffsetH(OBS.zone, jan), b = zoneOffsetH(OBS.zone, jul);
+  return isFinite(a) && isFinite(b) && Math.abs(a - b) > 0.01 && tzAt(t) > Math.min(a, b) + 0.01;
+}
+// "UTC−4, daylight time", "UTC+5:30", "UTC"
+function tzLabel(t){
+  const h = tzAt(t), a = Math.abs(h), m = Math.round((a % 1)*60);
+  const s = h === 0 ? 'UTC' : `UTC${h > 0 ? '+' : '−'}${Math.floor(a)}${m ? ':' + String(m).padStart(2, '0') : ''}`;
+  return isDST(t) ? `${s}, daylight time` : s;
+}
+function setPlace(p){ OBS.name = p[0]; OBS.lat = p[1]; OBS.lon = p[2]; OBS.tz = p[3]; OBS.zone = p[4] || null; }
+
+// ---- "My location": the browser's position, with the device's own time zone ----
+const MY_LOC = 'My location';
+const toastEl = document.createElement('div'); toastEl.id = 'toast'; toastEl.setAttribute('role', 'status'); toastEl.hidden = true;
+document.body.appendChild(toastEl);
+let toastTimer = null;
+function toast(msg, secs = 7){
+  clearTimeout(toastTimer); toastEl.textContent = msg || ''; toastEl.hidden = !msg;
+  if(msg && secs) toastTimer = setTimeout(() => toastEl.hidden = true, secs*1000);
+}
+// Asks the browser for the position (it may ask the viewer first). On success sets the place and calls done();
+// on failure leaves the place unchanged, explains why, and calls failed().
+function useMyLocation(done, failed){
+  const fail = msg => { toast(msg, 10); failed && failed(); };
+  if(!navigator.geolocation || !window.isSecureContext)
+    return fail("This page can't ask for your location here (it needs a secure https page). Type your latitude and longitude in Sky view instead.");
+  toast('Finding your location…', 0);
+  navigator.geolocation.getCurrentPosition(pos => {
+    let zone = null; try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch(e){}
+    OBS.name = MY_LOC; OBS.lat = +pos.coords.latitude.toFixed(2); OBS.lon = +pos.coords.longitude.toFixed(2);
+    OBS.zone = zone; OBS.tz = Math.round(-new Date().getTimezoneOffset()/15)/4;   // used only if the zone is unknown
+    toast(`Using your location: ${Math.abs(OBS.lat).toFixed(2)}°${OBS.lat >= 0 ? 'N' : 'S'}, ${Math.abs(OBS.lon).toFixed(2)}°${OBS.lon >= 0 ? 'E' : 'W'}`, 4);
+    done && done();
+  }, err => {
+    let framed = false; try { framed = window.top !== window; } catch(e){ framed = true; }
+    fail(err.code === 1
+      ? (framed ? "This view doesn't allow location access. Open the page on its own (for example the GitHub Pages site) to use it, or type your latitude and longitude in Sky view."
+                : "Location access was refused. You can allow it for this site in your browser's settings, or type your latitude and longitude in Sky view.")
+      : "Couldn't get your location just now. Try again, or type your latitude and longitude in Sky view.");
+  }, {enableHighAccuracy: false, timeout: 15000, maximumAge: 600000});
+}
 let skyLines = true, skyNames = true, skyGround = true, skyGrid = false;
 
 // sky dome (horizontal frame): day blue, twilight glow toward the Sun, night black
@@ -342,18 +413,17 @@ canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointerca
 canvas.addEventListener('wheel', e => { if(!skyMode) return; e.preventDefault(); skyFov = Math.max(1, Math.min(110, skyFov*(1 + e.deltaY*0.0012))); }, {passive:false});
 
 // ---- observer panel ----
-const localNow = () => simT + OBS.tz/24;
+const localNow = () => simT + tzAt(simT)/24;
 function localStr(){
   const d = new Date(J2000 + localNow()*86400000), iso = d.toISOString();
-  const tz = OBS.tz === 0 ? 'UTC' : `UTC${OBS.tz > 0 ? '+' : '−'}${Math.abs(OBS.tz)}`;
-  return `${iso.slice(0,10)} ${iso.slice(11,16)} (${tz})`;
+  return `${iso.slice(0,10)} ${iso.slice(11,16)} (${tzLabel(simT)})`;
 }
 function setLocal(dateStr, timeStr){
   const cur = new Date(J2000 + localNow()*86400000).toISOString();
   const ds = dateStr || cur.slice(0,10), ts = timeStr || cur.slice(11,16);
   const [y,m,d] = ds.split('-').map(Number), [hh,mm] = ts.split(':').map(Number);
   const dt = new Date(0); dt.setUTCFullYear(y, m-1, d); dt.setUTCHours(hh, mm, 0, 0);
-  setDate(dt.getTime() - OBS.tz*3600000);
+  setDate(J2000 + localToUT((dt.getTime() - J2000)/86400000)*86400000);
 }
 function twilight(a){ return a > 0 ? "Daytime" : a > -6 ? "Civil twilight" : a > -12 ? "Nautical twilight" : a > -18 ? "Astronomical twilight" : "Night (fully dark)"; }
 function renderSkyPanel(){
@@ -361,10 +431,10 @@ function renderSkyPanel(){
   const info = $('info');
   info.innerHTML = `<h2>Sky from ${OBS.name}<small>Observer</small></h2>
     <div class="skyform">
-      <label class="wide">Place <select id="locSel">${PRESETS.map((p,i) => `<option value="${i}" ${p[0]===OBS.name?'selected':''}>${p[0]}</option>`).join('')}<option value="c" ${PRESETS.some(p=>p[0]===OBS.name)?'':'selected'}>Custom</option></select></label>
+      <label class="wide">Place <select id="locSel"><option value="me" ${OBS.name === MY_LOC ? 'selected' : ''}>📍 ${MY_LOC}</option>${PRESETS.map((p,i) => `<option value="${i}" ${p[0]===OBS.name?'selected':''}>${p[0]}</option>`).join('')}<option value="c" ${PRESETS.some(p=>p[0]===OBS.name) || OBS.name === MY_LOC ?'':'selected'}>Custom</option></select></label>
       <label>Latitude <input id="latIn" type="number" step="0.01" min="-90" max="90" value="${OBS.lat}"></label>
       <label>Longitude <input id="lonIn" type="number" step="0.01" min="-180" max="180" value="${OBS.lon}"></label>
-      <label>UTC offset (h) <input id="tzIn" type="number" step="0.5" min="-12" max="14" value="${OBS.tz}"></label>
+      <label>UTC offset (h) <input id="tzIn" type="number" step="0.5" min="-12" max="14" value="${+tzAt(simT).toFixed(2)}" title="${OBS.zone ? OBS.zone + ' (follows daylight saving time; typing a value fixes it)' : 'Fixed offset'}"></label>
       <label>Local time <input id="timeIn" type="time" value="${localStr().slice(11,16)}"></label>
     </div>
     <div class="row2"><button type="button" class="tog" id="nowBtn">Now</button>
@@ -378,10 +448,12 @@ function renderSkyPanel(){
     <div class="sub">Above the horizon now</div>
     <div id="skyList"></div>
     <p>Latitude is + north, longitude + east. Drag to look around; scroll or pinch to zoom. Turn off Ground to see what is below the horizon. Atmosphere adds refraction (which lifts and squashes the Sun and Moon near the horizon), reddening and dimming; the Moon's real size already shrinks slightly near the horizon and swells about 14% at perigee.</p>`;
-  const apply = () => {
+  // Editing latitude or longitude keeps the place's time zone (and its daylight saving time); typing a UTC
+  // offset replaces it with that fixed offset
+  const apply = e => {
     OBS.lat = Math.max(-90, Math.min(90, parseFloat($('latIn').value) || 0));
     OBS.lon = Math.max(-180, Math.min(180, parseFloat($('lonIn').value) || 0));
-    OBS.tz = Math.max(-12, Math.min(14, parseFloat($('tzIn').value) || 0));
+    if(e && e.target.id === 'tzIn'){ OBS.tz = Math.max(-12, Math.min(14, parseFloat($('tzIn').value) || 0)); OBS.zone = null; }
     OBS.name = "custom location"; $('locSel').value = 'c'; info.querySelector('h2').firstChild.textContent = 'Sky from custom location';
     placePin();
   };
@@ -389,7 +461,8 @@ function renderSkyPanel(){
   $('locSel').addEventListener('change', e => {
     if(e.target.value === 'c') return;
     const lt = localStr().slice(11,16);
-    [OBS.name, OBS.lat, OBS.lon, OBS.tz] = PRESETS[+e.target.value];
+    if(e.target.value === 'me'){ useMyLocation(() => { setLocal(null, lt); placePin(); renderSkyPanel(); }, renderSkyPanel); return; }
+    setPlace(PRESETS[+e.target.value]);
     setLocal(null, lt);           // keep the same local clock time at the new place
     placePin(); renderSkyPanel();
   });
@@ -469,7 +542,7 @@ function updatePinLabel(){
 const placeSel = $('placeSel');
 function syncPlaceSel(){
   const i = PRESETS.findIndex(p => p[0] === OBS.name && p[1] === OBS.lat && p[2] === OBS.lon);
-  const want = i >= 0 ? String(i) : 'c';
+  const want = OBS.name === MY_LOC ? 'me' : i >= 0 ? String(i) : 'c';
   let custom = placeSel.querySelector('option[value="c"]');
   if(want === 'c'){
     const label = `${OBS.name} (${Math.abs(OBS.lat).toFixed(1)}°${OBS.lat >= 0 ? 'N' : 'S'}, ${Math.abs(OBS.lon).toFixed(1)}°${OBS.lon >= 0 ? 'E' : 'W'})`;
@@ -478,10 +551,9 @@ function syncPlaceSel(){
   } else if(custom) custom.remove();
   if(placeSel.value !== want && document.activeElement !== placeSel) placeSel.value = want;
 }
-placeSel.innerHTML = PRESETS.map((p,i) => `<option value="${i}">${p[0]}</option>`).join('');
-placeSel.addEventListener('change', e => {
-  if(e.target.value === 'c') return;
-  [OBS.name, OBS.lat, OBS.lon, OBS.tz] = PRESETS[+e.target.value];
+placeSel.innerHTML = `<option value="me">📍 ${MY_LOC}</option>` + PRESETS.map((p,i) => `<option value="${i}">${p[0]}</option>`).join('');
+// After the place changes: move the pin, and either refresh Sky view or fly to the place on Earth
+function placeChanged(){
   placePin();
   if(skyMode){ renderSkyPanel(); return; }
   // fly to the new place on Earth so its day or night is visible
@@ -489,6 +561,12 @@ placeSel.addEventListener('change', e => {
   pin.updateMatrixWorld(); pin.getWorldPosition(_pw);
   anim = {t:0, fromTarget:controls.target.clone(), fromDist:camera.position.distanceTo(controls.target), toDist:earthB.size*4,
           fromDir:camera.position.clone().sub(controls.target).normalize(), toDir:_pw.clone().sub(earthB.pos).normalize()};
+}
+placeSel.addEventListener('change', e => {
+  const v = e.target.value;
+  if(v === 'c') return;
+  if(v === 'me'){ placeSel.blur(); useMyLocation(placeChanged, syncPlaceSel); return; }
+  setPlace(PRESETS[+v]); placeChanged();
 });
 syncPlaceSel();
 

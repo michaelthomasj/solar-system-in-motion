@@ -46,8 +46,8 @@ function obsBody(b, t){
 function obsRadec(dir, t){ return eqToHor(precApply(precMat(t), [dir.x, dir.y, dir.z]), lstDeg(t), new THREE.Vector3(), true); }
 const altOf = h => Math.asin(Math.max(-1, Math.min(1, h.y)))/D2R;
 const azOf = h => ((Math.atan2(h.x, -h.z)/D2R) + 360) % 360;
-const localHM = t => new Date(J2000 + (t + OBS.tz/24)*86400000).toISOString().slice(11,16);
-const localDay = t => new Date(J2000 + (t + OBS.tz/24)*86400000).toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric', timeZone:'UTC'});
+const localHM = t => new Date(J2000 + (t + tzAt(t)/24)*86400000).toISOString().slice(11,16);
+const localDay = t => new Date(J2000 + (t + tzAt(t)/24)*86400000).toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric', timeZone:'UTC'});
 function crossings(ts, alts, level){      // times where alts crosses level: [{t, up}]
   const out = [];
   for(let i=1;i<ts.length;i++){
@@ -65,7 +65,7 @@ function daylightAround(tNoon){            // sunrise, sunset and day length aro
 }
 const fmtHours = h => `${Math.floor(h)} h ${String(Math.round((h % 1)*60)).padStart(2,'0')} m`;
 // local noon (days from J2000) for a given local calendar date
-const localNoonOf = (y, m, d) => (Date.UTC(y, m-1, d, 12) - J2000)/86400000 - OBS.tz/24;
+const localNoonOf = (y, m, d) => localToUT((Date.UTC(y, m-1, d, 12) - J2000)/86400000);
 
 // ---- Sun paths in the sky view: today, and both solstices ----
 const sunPaths = new THREE.Group(); sunPaths.visible = false; skyScene.add(sunPaths);
@@ -73,7 +73,7 @@ let skySunPath = false, sunPathKey = '';
 const sunPathLbls = [];
 function buildSunPaths(){
   const lt = new Date(J2000 + localNow()*86400000), y = lt.getUTCFullYear(), m = lt.getUTCMonth() + 1, d = lt.getUTCDate();
-  const key = `${y}-${m}-${d}|${OBS.lat}|${OBS.lon}|${OBS.tz}`;
+  const key = `${y}-${m}-${d}|${OBS.lat}|${OBS.lon}|${OBS.zone || OBS.tz}`;
   if(key === sunPathKey) return; sunPathKey = key;
   while(sunPaths.children.length) { const c = sunPaths.children.pop(); c.geometry && c.geometry.dispose(); c.material && c.material.dispose(); }
   sunPathLbls.forEach(l => l.el.remove()); sunPathLbls.length = 0;
@@ -107,8 +107,8 @@ function updateSunPaths(){
 
 // ---- What's up tonight ----
 function tonight(){
-  const Lt = simT + OBS.tz/24, frac = Lt - Math.floor(Lt);
-  const startLocal = Math.floor(Lt) + (frac > 0.75 ? 1 : 0), t0 = startLocal - OBS.tz/24;   // local noon that begins "tonight"
+  const Lt = simT + tzAt(simT)/24, frac = Lt - Math.floor(Lt);
+  const startLocal = Math.floor(Lt) + (frac > 0.75 ? 1 : 0), t0 = localToUT(startLocal);   // local noon that begins "tonight"
   const N = 288, ts = [], sun = [], moon = [];
   for(let k=0;k<=N;k++){ const t = t0 + k/N; ts.push(t); sun.push(altOf(obsSun(t))); moon.push(altOf(obsMoon(t))); }
   const sc = crossings(ts, sun, -0.833), civ = crossings(ts, sun, -6), ast = crossings(ts, sun, -18);
@@ -147,7 +147,7 @@ function renderTonight(){
   dsoSel = null; eclPanel = false;
   const T = tonight(), info = $('info'), ph = moonPhase();
   const tm = c => c ? localHM(c.t) : '—';
-  const ltYear = new Date(J2000 + (T.t0 + OBS.tz/24)*86400000).getUTCFullYear();
+  const ltYear = new Date(J2000 + (T.t0 + tzAt(T.t0)/24)*86400000).getUTCFullYear();
   const today = daylightAround(T.t0), jun = daylightAround(localNoonOf(ltYear, 6, 21)), dec = daylightAround(localNoonOf(ltYear, 12, 21));
   const dl = x => x.len === null ? '—' : x.polar === 'day' ? '24 h (Sun up all day)' : x.polar === 'night' ? '0 h (Sun never rises)' : fmtHours(x.len);
   const vis = T.planets.filter(p => p.ok), notVis = T.planets.filter(p => !p.ok).map(p => p.name);
@@ -164,7 +164,7 @@ function renderTonight(){
       <em>up ${localHM(p.from)}–${localHM(p.to)} in a dark enough sky · mag ${p.mag.toFixed(1)}${p.mag > 6 ? ' · needs binoculars or a telescope' : ''}</em></button>`).join('') || '<p>No planets are well placed tonight.</p>'}
     ${T.dsos.slice(0,5).map(x => `<button type="button" data-d="${DSO.indexOf(x.d)}"><b>${x.d.name.replace(/ \(.*\)$/, '')}</b><span>best ${localHM(x.best)} · ${Math.round(x.bestAlt)}°</span><em>${fmtLy(x.d.ly)} away · mag ${x.d.mag}</em></button>`).join('')}</div>
     ${notVis.length ? `<p>Not well placed: ${notVis.join(', ')} (too close to the Sun or below the horizon in darkness).</p>` : ''}
-    <p>Times are local (UTC${OBS.tz >= 0 ? '+' : '−'}${Math.abs(OBS.tz)}). Tap an object to see it in the sky view at its best time.</p>
+    <p>Times are local (${tzLabel(T.t0)}). Tap an object to see it in the sky view at its best time.</p>
     <div class="row2"><button type="button" class="tog" id="tnBack">Back</button></div>`;
   info.querySelectorAll('[data-p]').forEach(el => el.addEventListener('click', () => { const p = T.planets.find(x => x.name === el.dataset.p); viewAt(p.best, () => skyLookAt(p.b)); }));
   info.querySelectorAll('[data-d]').forEach(el => el.addEventListener('click', () => { const x = T.dsos.find(q => DSO.indexOf(q.d) === +el.dataset.d); viewAt(x.best, () => showDSOInfo(x.d)); }));
@@ -229,7 +229,8 @@ for(const f of FEATS) addS(f.name, `Landmark on ${f.body.name}`, () => { leaveSp
 for(const d of DSO) addS(d.name, d.type === 'center' ? 'Galactic centre' : 'Deep sky', () => showDSOInfo(d));
 for(const s of STARS) addS(s.name, 'Star', () => showStarInfo(s));
 for(const c of CRAFT) addS(c.name, c.mission ? `Spacecraft at ${c.at}` : 'Spacecraft', () => { leaveSpecial(); flyCraft(c); });
-for(const p of PRESETS) addS(p[0], 'Place on Earth', () => { [OBS.name, OBS.lat, OBS.lon, OBS.tz] = p; placePin(); if(skyMode) renderSkyPanel(); else { placeSel.value = String(PRESETS.indexOf(p)); placeSel.dispatchEvent(new Event('change')); } });
+for(const p of PRESETS) addS(p[0], 'Place on Earth', () => { setPlace(p); placePin(); if(skyMode) renderSkyPanel(); else { placeSel.value = String(PRESETS.indexOf(p)); placeSel.dispatchEvent(new Event('change')); } });
+addS(MY_LOC, 'Your position, from the browser', () => useMyLocation(placeChanged, syncPlaceSel));
 for(const [name, ra, dec] of SKY.cons) addS(name, 'Constellation', () => {
   if(galMode) setGalMode(false); if(!skyMode) setSkyMode(true);
   updateSky(); const h = obsRadec(radec2v(ra, dec, 1), simT);
@@ -261,48 +262,106 @@ let tourI = 0, tourTimer = null, tourPaused = false, tourTidesOn = false;
 const setScale = v => { if($('scaleSel').value !== v){ $('scaleSel').value = v; $('scaleSel').dispatchEvent(new Event('change')); } };
 const speedTo = v => { speedEl.value = v; setSpeed(); };
 const tides = on => { if(showTides !== on) $('tTides').click(); };
+const setDrift = v => { if($('drift').value !== v){ $('drift').value = v; $('drift').dispatchEvent(new Event('change')); } };
+const cones = on => { if(showCones !== on) $('tCones').click(); };
+const sunPath = on => { if(skySunPath !== on){ skySunPath = on; if(skyMode) renderSkyPanel(); } };
+const feat = n => { const f = FEATS.find(f => f.name === n); if(f) focusFeature(f); };
+const craftNamed = n => CRAFT.find(c => c.name === n);
+// local clock time (hours) today, the real today, at the chosen place, as simT
+const todayAt = h => { setDate(Date.now()); const t = tonight(); return localNoonOf(...new Date(J2000 + (t.t0 + tzAt(t.t0)/24)*86400000).toISOString().slice(0,10).split('-').map(Number)) + (h - 12)/24; };
+// Each stop sets up a view; the reset before it undoes what the previous stop switched on.
+// "try" names the control that does the same thing, so the tour doubles as a guide to the interface.
+function tourReset(){ tides(false); cones(false); sunPath(false); setDrift('0.02'); setTimeDir(1); }
 const TOUR = [
-  {title:"The Sun", text:"Our star holds 99.86% of the Solar System's mass. Everything here circles it: eight planets, their moons, and countless asteroids and comets.",
-   go(){ leaveSpecial(); setScale('0'); tides(false); setDate(Date.now()); speedTo(56); setPlay(true); focusOn(sun); }},
-  {title:"Earth and the Moon", text:"Earth spins on an axis tilted 23.4°, which gives us seasons. The lit half shows real daylight for this moment, and the Moon's phase is real too.",
-   go(){ leaveSpecial(); speedTo(26); setPlay(true); focusOn(earthB); }},
-  {title:"Tides", text:"The Moon pulls harder on Earth's near side than its far side, stretching the oceans into two bulges (shown here exaggerated about 10,000×). Earth turns under them, so most coasts get two high tides a day.",
-   go(){ leaveSpecial(); speedTo(22); tides(true); }},
-  {title:"The next solar eclipse", text:"When the Moon passes exactly between the Sun and Earth, its shadow touches Earth. This is the next solar eclipse from today, at the moment of greatest eclipse.",
-   go(){ tides(false); const e = eclipseList().find(x => !x.lunar && x.t > simT - 1); if(e) goEclipse(e, false); eclPanel = false; }},
-  {title:"Olympus Mons, Mars", text:"The tallest volcano in the Solar System: about 22 km high and about 600 km across.",
-   go(){ leaveSpecial(); setDate(Date.now()); const f = FEATS.find(f => f.name === 'Olympus Mons'); if(f) focusFeature(f); }},
-  {title:"Jupiter's Great Red Spot", text:"A storm wider than Earth, watched continuously since 1831.",
-   go(){ leaveSpecial(); const f = FEATS.find(f => f.name === 'Great Red Spot'); if(f) focusFeature(f); }},
-  {title:"Saturn's rings", text:"Rings 280,000 km across but mostly less than 100 m thick. The dark gap is the Cassini Division.",
-   go(){ leaveSpecial(); const f = FEATS.find(f => f.name === 'Cassini Division'); if(f) focusFeature(f); }},
-  {title:"Voyager 1", text:"Launched in 1977, now beyond the heliopause in interstellar space: the farthest human-made object. Its signals take about a day to reach us.",
-   go(){ leaveSpecial(); setPlay(true); const c = CRAFT.find(c => c.name === 'Voyager 1'); if(c) flyCraft(c); }},
-  {title:"The Oort cloud", text:"A vast, unseen shell of icy bodies thought to surround the Solar System out to about 100,000 AU, the source of long-period comets.",
-   go(){ leaveSpecial(); focusOn(REGIONS.find(r => r.name === 'Oort cloud')); }},
-  {title:"Tonight's sky", text:"Stand anywhere on Earth and look up. This is tonight at 9 pm from the place you have chosen, with real stars, planets and the Moon.",
-   go(){ if(galMode) setGalMode(false); const t = tonight(); const t9 = localNoonOf(...new Date(J2000 + (t.t0 + OBS.tz/24)*86400000).toISOString().slice(0,10).split('-').map(Number)) + 0.375;
-         viewAt(t9, () => { skyYaw = (OBS.lat >= 0 ? 180 : 0)*D2R; skyPitch = 18*D2R; }); }},
-  {title:"The Milky Way", text:"Our galaxy: 100–400 billion stars in a disk about 100,000 light-years across. The Sun sits in a minor arm, about 26,700 light-years from the centre.",
+  {title:"Welcome to the Solar System", text:"Every planet, moon and spacecraft here is where it really is today, worked out from its real orbit.",
+   try:"Drag to turn the view, scroll or pinch to zoom, tap anything to follow it.",
+   go(){ leaveSpecial(); setScale('0'); setDate(Date.now()); speedTo(56); setPlay(true); focusOn(sun); }},
+  {title:"Time travel", text:"Speed time up and the inner planets lap the outer ones: Mercury circles the Sun four times for every Earth year.",
+   try:"The speed slider; ⏪ runs time backwards; Go to date jumps to any day from 1000 to 3000.",
+   go(){ leaveSpecial(); setScale('0'); speedTo(72); setPlay(true); focusOn(sun); }},
+  {title:"Earth and the Moon", text:"The lit half of Earth is real daylight for this moment, and the Moon shows its real phase.",
+   try:"The planet buttons along the bottom (under More on a phone).",
+   go(){ leaveSpecial(); setScale('0'); setDate(Date.now()); speedTo(26); setPlay(true); focusOn(earthB); }},
+  {title:"Tides", text:"The Moon stretches Earth's oceans into two bulges (exaggerated here). Earth turns under them, so most coasts get two high tides a day.",
+   try:"The Tides button.",
+   go(){ leaveSpecial(); setScale('0'); speedTo(22); setPlay(true); focusOn(earthB); tides(true); }},
+  {title:"True sizes", text:"To fit on screen, the planets are drawn enlarged. At true size the Sun is 109 times Earth's width.",
+   try:"The Scale menu: True sizes, True distances, or both.",
+   go(){ leaveSpecial(); setScale('1'); speedTo(56); setPlay(true); focusOn(sun); }},
+  {title:"A solar eclipse", text:"The next solar eclipse from today. The cones show the Moon's shadow: the dark core is where the eclipse is total.",
+   try:"The Eclipses button lists every eclipse; Shadow cones draws the shadows.",
+   go(){ leaveSpecial(); const e = eclipseList().find(x => !x.lunar && x.t > (Date.now() - J2000)/86400000 - 1); if(e) goEclipse(e, false); eclPanel = false; cones(true);
+         // view from the side and further out than the Eclipses button does, so the shadow cone from the Moon shows
+         if(anim){ const d = anim.toDir.clone(), side = new THREE.Vector3().crossVectors(d, new THREE.Vector3(0, 1, 0)).normalize();
+           anim.toDir = d.multiplyScalar(0.55).addScaledVector(side, 0.8).add(new THREE.Vector3(0, 0.3, 0)).normalize(); anim.toDist = earthB.size*14; } }},
+  {title:"Olympus Mons, Mars", text:"The tallest volcano in the Solar System: about 22 km high and 600 km across, on a map made from NASA's Viking images.",
+   try:"Landmark buttons in a planet's details.",
+   go(){ leaveSpecial(); setScale('0'); setDate(Date.now()); speedTo(26); setPlay(true); feat('Olympus Mons'); }},
+  {title:"Jupiter and its moons", text:"The Great Red Spot is a storm wider than Earth. Io, Europa, Ganymede and Callisto circle Jupiter in days.",
+   try:"The moon buttons in a planet's details.",
+   go(){ leaveSpecial(); setScale('0'); speedTo(40); setPlay(true); feat('Great Red Spot'); }},
+  {title:"Saturn's rings", text:"280,000 km across but mostly under 100 m thick. The dark gap is the Cassini Division.",
+   go(){ leaveSpecial(); setScale('0'); speedTo(30); setPlay(true); feat('Cassini Division'); }},
+  {title:"Halley's Comet", text:"On its real 76-year orbit, out past Neptune and back. It last passed the Sun in 1986 and returns in 2061.",
+   try:"Go to: asteroids, comets and dwarf planets.",
+   go(){ leaveSpecial(); setScale('0'); speedTo(56); setPlay(true); focusOn(byName.Halley); }},
+  {title:"James Webb Space Telescope", text:"Parked 1.5 million km beyond Earth. A selected spacecraft is drawn with NASA's own 3D model.",
+   try:"Search “JWST”; in the details, drag the model to turn it.",
+   go(){ leaveSpecial(); setScale('0'); setDate(Date.now()); speedTo(26); setPlay(true); const c = craftNamed('JWST'); if(c) flyCraft(c); }},
+  {title:"Voyager 1", text:"Launched in 1977, now in interstellar space and the farthest human-made object. Its signals take about a day to reach us.",
+   try:"The Spacecraft button shows or hides them all.",
+   go(){ leaveSpecial(); setScale('0'); speedTo(56); setPlay(true); const c = craftNamed('Voyager 1'); if(c) flyCraft(c); }},
+  {title:"The Oort cloud", text:"A vast shell of icy bodies thought to surround the Solar System out to about 100,000 AU: the home of long-period comets.",
+   try:"Belts & cloud shows or hides the asteroid belt, Kuiper belt and Oort cloud.",
+   go(){ leaveSpecial(); setScale('0'); focusOn(REGIONS.find(r => r.name === 'Oort cloud')); }},
+  {title:"Moving through the galaxy", text:"The whole Solar System travels round the Milky Way at about 230 km/s, so the planets trace corkscrews through space.",
+   try:"Galactic drift, under the speed slider (More on a phone).",
+   go(){ leaveSpecial(); setScale('0'); setDrift('0.1'); speedTo(70); setPlay(true); focusOn(sun); }},
+  {title:"Tonight's sky", text:"Stand anywhere on Earth and look up: tonight at 9 pm, with the real stars, planets and Moon.",
+   try:"Sky view; pick a place, or “My location”, under Place.",
+   go(){ if(galMode) setGalMode(false); viewAt(todayAt(21), () => { skyYaw = (OBS.lat >= 0 ? 180 : 0)*D2R; skyPitch = 18*D2R; }); }},
+  {title:"The Sun's path", text:"Today's arc of the Sun. It rides higher and stays up longer in summer, which is what makes summer warm.",
+   try:"Sun path in Sky view. Try a date in June, then one in December.",
+   go(){ if(galMode) setGalMode(false); viewAt(todayAt(12), () => { skyYaw = (OBS.lat >= 0 ? 180 : 0)*D2R; skyPitch = 22*D2R; skyFov = 100; }); sunPath(true); }},
+  {title:"What's up tonight", text:"Rise and set times for the Sun, Moon and planets, and the best deep-sky objects to look for tonight.",
+   try:"The Tonight button.",
+   go(){ leaveSpecial(); setScale('0'); setDate(Date.now()); speedTo(56); setPlay(true); focusOn(earthB); renderTonight(); }},
+  {title:"The Milky Way", text:"Our galaxy: 100–400 billion stars in a disk 100,000 light-years across. The Sun is about 26,700 light-years from the centre.",
+   try:"The Milky Way button.",
    go(){ setGalMode(true); galFly(new THREE.Vector3(), 1150, galV(-0.35, -0.2, 1)); }},
-  {title:"Andromeda", text:"The nearest large galaxy, 2.5 million light-years away. The light reaching us left it long before modern humans existed.",
+  {title:"Andromeda", text:"The nearest large galaxy, 2.5 million light-years away. The light we see left it long before modern humans existed.",
    go(){ if(!galMode) setGalMode(true); galFly(byDSO('Andromeda').galPos.clone().multiplyScalar(0.5), 45000, galV(0.2, -0.5, 0.85)); }},
+  {title:"Now explore", text:"Search finds any planet, moon, star, galaxy, spacecraft or place. Tonight and Eclipses show what's coming up.",
+   try:"Type in the search box, or press Tour again any time.",
+   go(){ leaveSpecial(); setScale('0'); setDate(Date.now()); speedTo(56); setPlay(true); focusOn(sun); }},
 ];
+// Seconds a stop stays up: enough to read its text, between 6 and 9
+const tourSecs = s => Math.min(9, Math.max(6, 2.5 + (s.text.length + (s.try || '').length)*0.022));
 function tourShow(i){
+  tourLeft = 0;
   tourI = Math.max(0, Math.min(TOUR.length - 1, i));
-  const s = TOUR[tourI];
-  try { s.go(); } catch(e){ console.warn('tour step failed', e); }
-  tourEl.innerHTML = `<div class="tstep">${tourI + 1} / ${TOUR.length}</div><h3>${s.title}</h3><p>${s.text}</p>
+  const s = TOUR[tourI], secs = tourSecs(s);
+  try { tourReset(); s.go(); } catch(e){ console.warn('tour step failed', e); }
+  tourEl.innerHTML = `<div class="tstep">${tourI + 1} / ${TOUR.length}</div><h3>${s.title}</h3><p>${s.text}</p>${s.try ? `<p class="ttry"><b>Try:</b> ${s.try}</p>` : ''}
     <div class="tbtns"><button type="button" class="tog" id="tPrev" ${tourI === 0 ? 'disabled' : ''}>Back</button>
     <button type="button" class="tog" id="tPause">${tourPaused ? 'Resume' : 'Pause'}</button>
     <button type="button" class="tog" id="tNext">${tourI === TOUR.length - 1 ? 'Finish' : 'Next'}</button>
-    <button type="button" class="tog" id="tExit">Exit tour</button></div><div class="tbar"><i style="animation-duration:${tourPaused ? 0 : 12}s"></i></div>`;
+    <button type="button" class="tog" id="tExit">Exit tour</button></div><div class="tbar"><i style="animation-duration:${secs}s;animation-play-state:${tourPaused ? 'paused' : 'running'}"></i></div>`;
   $('tPrev').addEventListener('click', () => tourShow(tourI - 1));
   $('tNext').addEventListener('click', () => tourI === TOUR.length - 1 ? tourEnd() : tourShow(tourI + 1));
   $('tPause').addEventListener('click', () => { tourPaused = !tourPaused; tourArm(); $('tPause').textContent = tourPaused ? 'Resume' : 'Pause'; tourEl.querySelector('.tbar i').style.animationPlayState = tourPaused ? 'paused' : 'running'; });
   $('tExit').addEventListener('click', tourEnd);
   tourArm();
 }
-function tourArm(){ clearTimeout(tourTimer); if(!tourPaused) tourTimer = setTimeout(() => tourI < TOUR.length - 1 ? tourShow(tourI + 1) : tourEnd(), 12000); }
-function tourEnd(){ clearTimeout(tourTimer); tourEl.hidden = true; tides(false); }
-$('tourBtn').addEventListener('click', () => { tourPaused = false; tourEl.hidden = false; tourShow(0); });
+// Pausing keeps the time already spent on a stop, so Resume finishes the same countdown the bar shows
+let tourLeft = 0, tourStart = 0;
+function tourArm(){
+  clearTimeout(tourTimer);
+  const total = tourSecs(TOUR[tourI])*1000;
+  if(tourPaused){ tourLeft = Math.max(0, tourLeft - (performance.now() - tourStart)); return; }
+  if(!tourLeft || tourLeft > total) tourLeft = total;
+  tourStart = performance.now();
+  tourTimer = setTimeout(() => { tourLeft = 0; tourI < TOUR.length - 1 ? tourShow(tourI + 1) : tourEnd(); }, tourLeft);
+}
+function tourEnd(){ clearTimeout(tourTimer); tourLeft = 0; tourEl.hidden = true; tourReset(); }
+$('tourBtn').addEventListener('click', () => { tourPaused = false; tourLeft = 0; tourEl.hidden = false; tourShow(0); });

@@ -142,6 +142,9 @@ body.gal #tour{bottom:calc(env(safe-area-inset-bottom,0px) + 24px)}
 #tour h3{margin:2px 0 4px;font-family:var(--display);font-size:1.1rem;color:var(--sun)}
 #tour p{margin:0 0 8px;font-size:.86rem;line-height:1.45}
 #tour .tstep{font:500 .7rem var(--mono);color:var(--muted)}
+#tour .ttry{font-size:.8rem;color:var(--muted)}
+#toast{position:fixed;left:50%;top:max(16px,env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:40;max-width:min(520px,calc(100% - 32px));box-sizing:border-box;padding:10px 14px;border-radius:10px;background:rgba(12,16,28,.94);border:1px solid var(--line);color:var(--fg);font:.84rem/1.45 var(--body);box-shadow:0 6px 24px rgba(0,0,0,.4)}
+#tour .ttry b{color:var(--fg);font-weight:600}
 #tour .tbtns{display:flex;gap:6px;flex-wrap:wrap}
 #tour .tbar{height:2px;background:var(--line);margin-top:8px;border-radius:2px;overflow:hidden}
 #tour .tbar i{display:block;height:100%;width:100%;background:var(--sun);transform-origin:left;animation:tbar linear forwards}

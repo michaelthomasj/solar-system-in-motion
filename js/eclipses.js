@@ -153,7 +153,7 @@ function goEclipse(e, watch){
   setPlay(false);
   const ms = J2000 + e.t*86400000;
   if(watch){
-    OBS.name = e.lunar ? "Moon overhead" : "greatest eclipse"; OBS.lat = +e.where.lat.toFixed(2); OBS.lon = +e.where.lon.toFixed(2); OBS.tz = Math.round(OBS.lon/15);
+    OBS.name = e.lunar ? "Moon overhead" : "greatest eclipse"; OBS.lat = +e.where.lat.toFixed(2); OBS.lon = +e.where.lon.toFixed(2); OBS.tz = Math.round(OBS.lon/15); OBS.zone = null;
     placePin(); eclPanel = false;
     setDate(ms);
     if(!skyMode) setSkyMode(true); else renderSkyPanel();
