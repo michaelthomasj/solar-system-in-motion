@@ -141,12 +141,13 @@ function renderEclipses(){
         ? `${e.magLabel} ${e.mag.toFixed(2)} · seen from the night side; Moon overhead at ${fmtLL(e.where)}`
         : e.type === "Partial solar" ? `greatest near ${fmtLL(e.where)} (shadow axis misses Earth)` : `greatest at ${fmtLL(e.where)} · gamma ${e.mag.toFixed(2)}`;
       return `<div class="eclrow ${e.lunar ? 'lun' : 'sol'}"><div><b>${e.type}</b><span>${fmtUT(e.t)}</span><em>${detail}</em></div>
-        <div class="eclbtns"><button type="button" class="tog" data-show="${i}">Show</button><button type="button" class="tog" data-watch="${i}">Watch</button></div></div>`;
+        <div class="eclbtns"><button type="button" class="tog" data-show="${i}">Show</button><button type="button" class="tog" data-watch="${i}">Watch</button><button type="button" class="tog" data-link="${i}" title="Copy a link that opens this eclipse">Link</button></div></div>`;
     }).join('') || '<p>No eclipses found in this window.</p>'}</div>
     <p>Earth's shadow on the Moon and the Moon's shadow on Earth are drawn from their real sizes and distances in every scale setting. Turn on Shadow cones to see the cones themselves (this switches to True sizes).</p>
     ${skyMode ? '<button type="button" class="tog" id="eclBack">Back to observer panel</button>' : ''}`;
   info.querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => goEclipse(list[+b.dataset.show], false)));
   info.querySelectorAll('[data-watch]').forEach(b => b.addEventListener('click', () => goEclipse(list[+b.dataset.watch], true)));
+  info.querySelectorAll('[data-link]').forEach(b => b.addEventListener('click', () => shareLink(eclipseURL(list[+b.dataset.link]))));
   const back = $('eclBack'); if(back) back.addEventListener('click', () => { eclPanel = false; renderSkyPanel(); });
 }
 function goEclipse(e, watch){
