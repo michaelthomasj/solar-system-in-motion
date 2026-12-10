@@ -151,7 +151,7 @@ function renderTonight(){
   const today = daylightAround(T.t0), jun = daylightAround(localNoonOf(ltYear, 6, 21)), dec = daylightAround(localNoonOf(ltYear, 12, 21));
   const dl = x => x.len === null ? '—' : x.polar === 'day' ? '24 h (Sun up all day)' : x.polar === 'night' ? '0 h (Sun never rises)' : fmtHours(x.len);
   const vis = T.planets.filter(p => p.ok), notVis = T.planets.filter(p => !p.ok).map(p => p.name);
-  info.innerHTML = `<h2>Tonight from ${OBS.name}<small>${localDay(T.t0)}</small></h2><dl>
+  info.innerHTML = `<h2>Tonight from ${escHTML(OBS.name)}<small>${localDay(T.t0)}</small></h2><dl>
     <dt>Sunset</dt><dd>${tm(T.sunset)}</dd>
     <dt>Fully dark</dt><dd>${T.dark0 ? `${tm(T.dark0)}–${tm(T.dark1)}` : 'not tonight (twilight all night)'}</dd>
     <dt>Sunrise</dt><dd>${tm(T.sunrise)}</dd>

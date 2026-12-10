@@ -33,7 +33,8 @@
     const lat = num('lat'), lon = num('lon'), preset = PRESETS.find(p => lower(p[0]) === lower(q.get('place')));
     if(lat !== null && lon !== null){
       const zone = q.get('zone'), tz = num('tz');
-      OBS.name = (q.get('place') || '').slice(0, 60) || 'custom location';
+      // a label only: drop anything that could act as markup, since the name is also shown in panels
+      OBS.name = (q.get('place') || '').replace(/[<>&"'`]/g, '').trim().slice(0, 60) || 'custom location';
       OBS.lat = +Math.max(-90, Math.min(90, lat)).toFixed(2); OBS.lon = +Math.max(-180, Math.min(180, lon)).toFixed(2);
       OBS.zone = zone && validZone(zone) ? zone : null;
       OBS.tz = tz !== null ? Math.max(-12, Math.min(14, tz)) : Math.round(OBS.lon/15);
@@ -95,13 +96,18 @@
   }
   // URLSearchParams writes a flag as "rev="; the bare "rev" reads the same and is easier to type
   const query = p => p.toString().replace(/=(?=&|$)/g, '').replace(/%3A/g, ':').replace(/%2F/g, '/').replace(/\+/g, '%20');
-  const base = () => location.href.split(/[?#]/)[0];
+  // Shown inside another page (the Claude artifact viewer), the page's own address is an internal one that
+  // others cannot open, so links use the public address from <link rel="canonical">
+  let framed = false; try { framed = window.top !== window; } catch(e){ framed = true; }
+  const canonical = (document.querySelector('link[rel="canonical"]') || {}).href;
+  const base = () => framed && canonical ? canonical : location.href.split(/[?#]/)[0];
   window.shareURL = (p = linkParams(true)) => base() + (p.toString() ? '?' + query(p) : '');
 
   // Phones open the system share sheet; elsewhere the link goes to the clipboard
   window.shareLink = url => {
     if(navigator.share && matchMedia('(hover: none)').matches){ navigator.share({title: document.title, url}).catch(() => {}); return; }
-    const manual = () => window.prompt('Copy this link:', url);
+    // no blocking dialog: show the link so it can be selected and copied by hand
+    const manual = () => toast(`Copy this link: ${url}`, 20);
     if(navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(url).then(() => toast('Link copied.', 3), manual);
     else manual();
   };
@@ -113,6 +119,7 @@
   // Keep the address current without adding history entries. Every 2 s is well inside the browsers' limits on
   // replaceState (Safari allows 100 per 30 s).
   setInterval(() => {
+    if(framed && canonical) return;   // the internal address is not worth updating
     const url = shareURL(linkParams(false));
     if(url !== location.href) try { history.replaceState(null, '', url); } catch(e){}
   }, 2000);

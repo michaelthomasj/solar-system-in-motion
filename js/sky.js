@@ -51,6 +51,8 @@ function tzLabel(t){
   const s = h === 0 ? 'UTC' : `UTC${h > 0 ? '+' : '−'}${Math.floor(a)}${m ? ':' + String(m).padStart(2, '0') : ''}`;
   return isDST(t) ? `${s}, daylight time` : s;
 }
+// Text that goes into innerHTML: a place name can come from a shared link
+const escHTML = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 function setPlace(p){ OBS.name = p[0]; OBS.lat = p[1]; OBS.lon = p[2]; OBS.tz = p[3]; OBS.zone = p[4] || null; }
 
 // ---- "My location": the browser's position, with the device's own time zone ----
@@ -429,7 +431,7 @@ function twilight(a){ return a > 0 ? "Daytime" : a > -6 ? "Civil twilight" : a >
 function renderSkyPanel(){
   eclPanel = false;
   const info = $('info');
-  info.innerHTML = `<h2>Sky from ${OBS.name}<small>Observer</small></h2>
+  info.innerHTML = `<h2>Sky from ${escHTML(OBS.name)}<small>Observer</small></h2>
     <div class="skyform">
       <label class="wide">Place <select id="locSel"><option value="me" ${OBS.name === MY_LOC ? 'selected' : ''}>📍 ${MY_LOC}</option>${PRESETS.map((p,i) => `<option value="${i}" ${p[0]===OBS.name?'selected':''}>${p[0]}</option>`).join('')}<option value="c" ${PRESETS.some(p=>p[0]===OBS.name) || OBS.name === MY_LOC ?'':'selected'}>Custom</option></select></label>
       <label>Latitude <input id="latIn" type="number" step="0.01" min="-90" max="90" value="${OBS.lat}"></label>
