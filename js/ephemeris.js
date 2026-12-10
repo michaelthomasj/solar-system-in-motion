@@ -294,6 +294,66 @@ function elong(t){
 }
 function minimize(f, a, b){ const g = (Math.sqrt(5)-1)/2; let c = b - g*(b-a), d = a + g*(b-a);
   for(let i=0;i<40;i++){ if(f(c) < f(d)) b = d; else a = c; c = b - g*(b-a); d = a + g*(b-a); } return (a+b)/2; }
+// Ground track of a central solar eclipse: the path of totality (umbra) or of annularity (antumbra).
+// Samples the shadow every `stepMin` minutes outwards from greatest eclipse while the shadow axis or either edge
+// of the shadow meets Earth. Each sample gives the central line and the two limits. A limit is where a line
+// parallel to the shadow axis, offset across the track by the shadow's radius, meets Earth; "across" is
+// perpendicular to the shadow's motion relative to the turning Earth. Spherical Earth, no refraction, so the
+// limits are approximate (a few tens of km).
+const EARTH_SPIN = 2*Math.PI/0.99726957;                       // rad per day
+const EARTH_POLE_ECL = [0, Math.sin(23.4392911*D2R), Math.cos(23.4392911*D2R)];   // eqToEcl([0, 0, 1])
+function shadowAxis(t){
+  const M = moonEcl(t).v, S = sunEcl(t), SM = vsub(M, S), Dsm = vlen(SM);
+  return {M, u: vscale(SM, 1/Dsm), Dsm};
+}
+// Where the line M + w + u·s first meets the sphere, and the shadow radius there (km; > 0 umbra, < 0 antumbra)
+function hitEarth(ax, w){
+  const P0 = [ax.M[0] + w[0], ax.M[1] + w[1], ax.M[2] + w[2]], b = vdot(P0, ax.u), c = vdot(P0, P0) - R_EARTH*R_EARTH, disc = b*b - c;
+  if(disc < 0) return null;
+  const s = -b - Math.sqrt(disc);
+  return {P: [P0[0] + ax.u[0]*s, P0[1] + ax.u[1]*s, P0[2] + ax.u[2]*s], r: R_MOON - s*(R_SUN - R_MOON)/ax.Dsm};
+}
+const vcross = (a, b) => [a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]];
+function pathSample(t){
+  const ax = shadowAxis(t), mid = hitEarth(ax, [0, 0, 0]);
+  // Shadow velocity relative to the ground, in the plane across the axis (km/day)
+  // The axis crosses the plane through Earth's centre at F; F moves with the Moon and as the axis turns with the Sun
+  const cross0 = x => vsub(x.M, vscale(x.u, vdot(x.M, x.u)));
+  const h = 1/1440, a2 = shadowAxis(t + h), ref = mid ? mid.P : cross0(ax);
+  const dF = vsub(cross0(a2), cross0(ax)), vAxis = vscale(vsub(dF, vscale(ax.u, vdot(dF, ax.u))), 1/h);
+  const vGround = vscale(vcross(EARTH_POLE_ECL, ref), EARTH_SPIN), vRel = vsub(vAxis, vGround);
+  const vPlane = vsub(vRel, vscale(ax.u, vdot(vRel, ax.u))), speed = vlen(vPlane);
+  const across = vscale(vcross(ax.u, vPlane), 1/(speed || 1));
+  const r0 = mid ? Math.abs(mid.r) : Math.abs(R_MOON - (-vdot(ax.M, ax.u))*(R_SUN - R_MOON)/ax.Dsm);
+  const edge = sign => {                                     // two passes: the radius depends on where the edge lands
+    let r = r0, hit = null;
+    for(let k=0;k<2;k++){ hit = hitEarth(ax, vscale(across, sign*r)); if(!hit) return null; r = Math.abs(hit.r); }
+    return geoPoint(hit.P, t);
+  };
+  return {t, centre: mid ? geoPoint(mid.P, t) : null, north: edge(1), south: edge(-1),
+          total: mid ? mid.r > 0 : null, radius: mid ? Math.abs(mid.r) : null, speed};
+}
+// e: an eclipse from findEclipses. Returns null for partial and lunar eclipses.
+function eclipsePath(e, stepMin = 1){
+  if(e.lunar || !/^(Total|Annular)/.test(e.type)) return null;
+  const step = stepMin/1440, before = [], after = [];
+  for(const [list, dir] of [[after, 1], [before, -1]]){
+    for(let k = dir > 0 ? 0 : 1; k < 6*60/stepMin; k++){
+      const s = pathSample(e.t + dir*k*step);
+      if(!s.centre && !s.north && !s.south) break;
+      list.push(s);
+    }
+  }
+  const samples = before.reverse().concat(after), g = after[0];
+  // Width across the track and length of totality or annularity at greatest eclipse
+  const width = g.north && g.south ? greatCircleKm(g.north, g.south) : null;
+  const duration = g.radius && g.speed ? 2*g.radius/g.speed*86400 : null;      // seconds
+  return {samples, width, duration, total: g.total};
+}
+function greatCircleKm(a, b){
+  const p1 = a.lat*D2R, p2 = b.lat*D2R, dl = (b.lon - a.lon)*D2R;
+  return 6371*Math.acos(Math.min(1, Math.sin(p1)*Math.sin(p2) + Math.cos(p1)*Math.cos(p2)*Math.cos(dl)));
+}
 function findEclipses(t0, t1){
   const out = []; let prevN = elong(t0), prevF = Math.atan2(Math.sin(prevN - Math.PI), Math.cos(prevN - Math.PI));
   for(let t = t0 + 0.5; t <= t1; t += 0.5){

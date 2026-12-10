@@ -50,7 +50,58 @@ let showCones = false;
 const umbraLabel = document.createElement('div'); umbraLabel.className = 'lbl feat'; umbraLabel.style.color = '#ff9a7a'; umbraLabel.style.pointerEvents = 'none';
 umbraLabel.hidden = true; labelLayer.appendChild(umbraLabel);
 
+// ---- Path of totality or annularity on the globe, shown from a day before to a day after a central solar eclipse ----
+const pathCache = new Map();
+function pathOf(e){ const k = e.t.toFixed(5); if(!pathCache.has(k)) pathCache.set(k, eclipsePath(e)); return pathCache.get(k); }
+const pathGroup = new THREE.Group(); pathGroup.visible = false; earthB.mesh.add(pathGroup);
+let pathKey = null, pathCheckT = null;
+const geoLocal = (w, r) => { const la = w.lat*D2R, lo = w.lon*D2R;
+  return new THREE.Vector3(Math.cos(la)*Math.cos(lo), Math.sin(la), -Math.cos(la)*Math.sin(lo)).multiplyScalar(r); };
+// Consecutive samples in which every listed point exists (the limits can leave Earth before the centre line does)
+function pathRuns(p, keys){
+  const out = []; let cur = [];
+  for(const s of p.samples){ if(keys.every(k => s[k])) cur.push(s); else if(cur.length){ out.push(cur); cur = []; } }
+  if(cur.length) out.push(cur);
+  return out.filter(r => r.length > 1);
+}
+function buildPath(p){
+  for(const o of pathGroup.children.slice()){ pathGroup.remove(o); o.geometry.dispose(); o.material.dispose(); }
+  const col = p.total ? 0xff5a3c : 0xffb347, R = earthB.size0;
+  for(const run of pathRuns(p, ['north', 'south'])){            // translucent band between the limits
+    const pos = [], idx = [];
+    run.forEach((s, i) => {
+      pos.push(...geoLocal(s.north, R*1.005).toArray(), ...geoLocal(s.south, R*1.005).toArray());
+      if(i){ const a = 2*i - 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    const band = new THREE.Mesh(g, new THREE.MeshBasicMaterial({color:col, transparent:true, opacity:0.22, side:THREE.DoubleSide, depthWrite:false}));
+    band.renderOrder = 4; pathGroup.add(band);
+  }
+  for(const [key, opacity] of [['centre', 0.95], ['north', 0.7], ['south', 0.7]])
+    for(const run of pathRuns(p, [key])){
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(run.map(s => geoLocal(s[key], R*1.006))),
+                                  new THREE.LineBasicMaterial({color:col, transparent:true, opacity, depthWrite:false}));
+      line.renderOrder = 5; pathGroup.add(line);
+    }
+}
+// Called every frame; looks for a central eclipse only when the date has moved by more than about an hour
+function updateEclipsePath(){
+  if(pathCheckT === null || Math.abs(simT - pathCheckT) > 0.04){
+    pathCheckT = simT;
+    const e = findEclipses(simT - 1.2, simT + 1.2).find(x => !x.lunar && x.type !== "Partial solar" && Math.abs(x.t - simT) < 1);
+    const key = e ? e.t.toFixed(5) : null;
+    if(key !== pathKey){ pathKey = key; if(e) buildPath(pathOf(e)); }
+  }
+  pathGroup.visible = pathKey !== null && !skyMode;
+}
+const fmtDur = s => `${Math.floor(s/60)}m ${String(Math.round(s%60)).padStart(2, '0')}s`;
+function pathDetail(e){
+  const p = pathOf(e);
+  return p && p.width ? ` · path ${Math.round(p.width)} km wide · ${p.total ? 'totality' : 'annularity'} up to ${fmtDur(p.duration)}` : '';
+}
+
 function updateShadows3D(){
+  updateEclipsePath();
   const m = moonEcl(simT), S = sunEcl(simT), dS = vlen(S);
   const Ms = eclToScene(m.v), Ss = eclToScene(S);
   setShadow(earthShadow, earthB.pos, earthB.size, ZERO, 6371, Ms, R_MOON, Ss);
@@ -139,10 +190,11 @@ function renderEclipses(){
     <div id="eclList">${list.map((e,i) => {
       const detail = e.lunar
         ? `${e.magLabel} ${e.mag.toFixed(2)} · seen from the night side; Moon overhead at ${fmtLL(e.where)}`
-        : e.type === "Partial solar" ? `greatest near ${fmtLL(e.where)} (shadow axis misses Earth)` : `greatest at ${fmtLL(e.where)} · gamma ${e.mag.toFixed(2)}`;
+        : e.type === "Partial solar" ? `greatest near ${fmtLL(e.where)} (shadow axis misses Earth)` : `greatest at ${fmtLL(e.where)} · gamma ${e.mag.toFixed(2)}${pathDetail(e)}`;
       return `<div class="eclrow ${e.lunar ? 'lun' : 'sol'}"><div><b>${e.type}</b><span>${fmtUT(e.t)}</span><em>${detail}</em></div>
         <div class="eclbtns"><button type="button" class="tog" data-show="${i}">Show</button><button type="button" class="tog" data-watch="${i}">Watch</button><button type="button" class="tog" data-link="${i}" title="Copy a link that opens this eclipse">Link</button></div></div>`;
     }).join('') || '<p>No eclipses found in this window.</p>'}</div>
+    <p>For a total or annular eclipse, the path where the Sun is fully covered (red) or ringed (orange) is drawn on the globe from a day before to a day after. The width and duration are at greatest eclipse, for a smooth round Earth.</p>
     <p>Earth's shadow on the Moon and the Moon's shadow on Earth are drawn from their real sizes and distances in every scale setting. Turn on Shadow cones to see the cones themselves (this switches to True sizes).</p>
     ${skyMode ? '<button type="button" class="tog" id="eclBack">Back to observer panel</button>' : ''}`;
   info.querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => goEclipse(list[+b.dataset.show], false)));

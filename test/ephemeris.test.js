@@ -17,8 +17,21 @@ const TOL = {
   eclipseLonDeg: 2,          // grazing eclipses (|gamma| near 1) move far for a small error in the shadow axis
   eclipseGamma: 0.012,
   lunarMagnitude: 0.015,
+  pathWidthPct: 5,           // spherical Earth; NASA uses an oblate one. Worst is 2026-08-12, low Sun over Iceland
+  pathDurationSec: 10,
 };
 
+// Published central duration at greatest eclipse (s) and path width (km). 2024-04-08: NASA, eclipse.gsfc.nasa.gov/OH/OH2024.html.
+// 2024-10-02, 2026-08-12 and 2027-08-02: the Wikipedia article for each eclipse ("Solar eclipse of <date>"), read December 2026.
+const PUBLISHED_PATH = [['2024-04-08', 268, 198], ['2024-10-02', 445, 266], ['2026-08-12', 138, 294], ['2027-08-02', 383, 258]];
+// Places well inside or well outside a path of totality (none within 25 km of a limit)
+const PATH_PLACES = [
+  ['2024-04-08', 'Mazatlán', 23.22, -106.42, true], ['2024-04-08', 'Dallas', 32.78, -96.80, true],
+  ['2024-04-08', 'Indianapolis', 39.77, -86.16, true], ['2024-04-08', 'New York', 40.71, -74.01, false],
+  ['2024-04-08', 'Chicago', 41.88, -87.63, false],
+  ['2027-08-02', 'Luxor', 25.69, 32.64, true], ['2027-08-02', 'Jeddah', 21.49, 39.19, true],
+  ['2027-08-02', 'Madrid', 40.42, -3.70, false], ['2027-08-02', 'Cairo', 30.04, 31.24, false],
+];
 // NASA Five Millennium Canon: date, kind, greatest eclipse (UT), latitude, longitude (+E), |gamma|
 const NASA_SOLAR = [
   ['2024-04-08', 'Total solar',   '18:17', 25.3, -104.1, 0.3431],
@@ -124,6 +137,34 @@ function runEphemerisTests(){
     const dt = (e.t - daysUT(date, hm))*1440, dM = e.mag - mag;
     check('eclipses', `${date} ${type}`, Math.abs(dt) <= TOL.eclipseMinutes + 2 && Math.abs(dM) <= TOL.lunarMagnitude,
           `Δt ${dt.toFixed(1)} min Δmag ${dM.toFixed(3)}`);
+  }
+  // Paths of totality and annularity: size against published values, the greatest-eclipse point on the central line, places in and out
+  const pathOfDate = date => { const e = found.find(x => !x.lunar && x.type !== 'Partial solar' && Math.abs(x.t - daysUT(date, '12:00')) < 1); return e && {e, p: eclipsePath(e)}; };
+  for(const [date, dur, width] of PUBLISHED_PATH){
+    const r = pathOfDate(date);
+    if(!r || !r.p){ check('eclipse paths', `${date} size`, false, 'no path'); continue; }
+    const dW = 100*(r.p.width - width)/width, dD = r.p.duration - dur;
+    check('eclipse paths', `${date} width and duration`, Math.abs(dW) <= TOL.pathWidthPct && Math.abs(dD) <= TOL.pathDurationSec,
+          `width ${r.p.width.toFixed(0)} km (${dW >= 0 ? '+' : ''}${dW.toFixed(1)}%) duration ${r.p.duration.toFixed(0)} s (Δ ${dD.toFixed(0)} s)`);
+    const g = r.p.samples.find(s => s.t === r.e.t), off = g && g.centre ? greatCircleKm(g.centre, r.e.where) : Infinity;
+    check('eclipse paths', `${date} central line through greatest eclipse`, off < 1, `${off.toFixed(2)} km`);
+  }
+  // Distance to the central line (densified between 1-minute samples) against half the local width
+  const crossTrack = (p, lat, lon) => {
+    let best = {d: Infinity, half: 0};
+    const s = p.samples.filter(x => x.centre && x.north && x.south);
+    for(let i=1;i<s.length;i++) for(let j=0;j<=20;j++){
+      const f = j/20, a = s[i-1], b = s[i];
+      const c = {lat: a.centre.lat + f*(b.centre.lat - a.centre.lat), lon: a.centre.lon + f*wrap180(b.centre.lon - a.centre.lon)};
+      const d = greatCircleKm(c, {lat, lon});
+      if(d < best.d) best = {d, half: greatCircleKm(f < 0.5 ? a.north : b.north, f < 0.5 ? a.south : b.south)/2};
+    }
+    return best;
+  };
+  for(const [date, name, lat, lon, inside] of PATH_PLACES){
+    const r = pathOfDate(date), c = crossTrack(r.p, lat, lon);
+    check('eclipse paths', `${date} ${name} ${inside ? 'inside' : 'outside'}`, inside ? c.d < c.half - 25 : c.d > c.half + 25,
+          `${c.d.toFixed(0)} km from the central line, half-width ${c.half.toFixed(0)} km`);
   }
   return results;
 }

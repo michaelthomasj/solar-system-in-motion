@@ -16,6 +16,7 @@ The live version is linked under **About**, at the top right of the repository p
 - Draws the night sky from any place and time, with constellations, the Sun's path and an atmosphere.
 - Lists what is above the horizon tonight for a chosen place.
 - Finds solar and lunar eclipses in the next four years, and opens the sky view from the best place to watch each one.
+- Draws the path of totality or annularity on the globe from a day before to a day after a central solar eclipse, with the path's width and longest duration in the eclipse list.
 - Places spacecraft from the ISS and JWST to Voyager 1, with NASA 3D models of 15 of them.
 - Follows the Sun's path through the Milky Way, and shows named stars, nebulae and galaxies.
 - Compares planet sizes, searches planets, moons, stars, galaxies, spacecraft and places by name, and has a guided tour.
@@ -90,6 +91,7 @@ The scripts are classic scripts, not ES modules, because module scripts do not l
 | Planets | JPL Keplerian elements with rates, Table 2a/2b (Standish), valid 3000 BC – AD 3000 | astropy/ERFA (`test/reference.js`, once generated) |
 | Pluto | Mean elements with rates and two periodic terms, fitted to JPL DE441 (`tools/fit_satellites.py`) | JPL Horizons, AD 1000–3000: worst 0.23° longitude, 0.06° latitude |
 | Moon | Meeus ch. 47 (main ELP terms) | NASA eclipse times, 2024–2027 |
+| Eclipse paths | Moon's shadow traced across a spherical Earth at 1-minute steps; limits offset by the shadow radius across the track | Published path width and central duration, 4 eclipses 2024–2027 (NASA for 2024-04-08, Wikipedia for the others): width within +4.6% (worst 2026-08-12, Sun low over Iceland), duration within 2 s |
 | 22 moons (all except ours) | Mean elements fitted to JPL Horizons in each moon's reference plane, with precessing node and periapsis. Periodic terms where needed: Mimas–Tethys resonance (Mimas ±43°, 70.7 yr), Miranda, and the Sun's pull on Nereid (`tools/fit_satellites.py`, output `js/data/satellites.js`) | JPL Horizons, 1900–2100, on dates not used in the fit: worst 0.65° (Enceladus); 18 of 22 within 0.3° |
 | ΔT | Espenak & Meeus polynomials, observed values 2005–2025 | Observed ΔT 2000 and 2020; continuity at every join |
 | Precession | IAU 1976 (Lieske) | astropy FK5 (`test/reference.js`, once generated) |
