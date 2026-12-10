@@ -335,8 +335,8 @@ const TOUR = [
    try:"Type in the search box, or press Tour again any time.",
    go(){ leaveSpecial(); setScale('0'); setDate(Date.now()); speedTo(56); setPlay(true); focusOn(sun); }},
 ];
-// Seconds a stop stays up: enough to read its text, between 6 and 9
-const tourSecs = s => Math.min(9, Math.max(6, 2.5 + (s.text.length + (s.try || '').length)*0.022));
+// Seconds each stop stays up: time to read its text and its "Try:" line
+const tourSecs = s => 12;
 function tourShow(i){
   tourLeft = 0;
   tourI = Math.max(0, Math.min(TOUR.length - 1, i));
