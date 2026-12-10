@@ -77,7 +77,7 @@ Nothing is fetched from other servers. three.js, its loaders, the mesh decoder a
 | `js/vendor/` | three.js r128 (`three.min.js`, `OrbitControls.js`, `GLTFLoader.js`) and the meshoptimizer 1.3.0 decoder. Licences in `LICENSE.txt`. |
 | `tex/` | Planet and Moon maps at 2K, 4K and 8K. Only one 8K map is kept in GPU memory at a time. |
 | `models/` | NASA 3D Resources spacecraft. Each is a glTF file plus its geometry as base64 text (`*.geometry.txt`), compressed with `gltfpack -c` (EXT_meshopt_compression). |
-| `test/` | Ephemeris regression tests. |
+| `test/` | Ephemeris regression tests and the browser smoke test. |
 | `docs/` | Screenshots for this README and for link previews. |
 | `tools/` | Scripts that regenerate the test reference data. |
 
@@ -111,6 +111,18 @@ python tools/fit_satellites.py CACHE_DIR  # refits moon and Pluto elements from 
 ```
 
 Tolerances are in the `TOL` table at the top of `test/ephemeris.test.js`.
+
+### Browser smoke test
+
+`test/smoke.mjs` opens the site in headless Chromium at desktop size (1400 × 900) and as an iPhone 13 (touch). It uses Tonight, Eclipses, Sky view, the Milky Way, every tour stop, a drag over the pole, the phone menu and controls sheet, a spacecraft model and a shared eclipse link. It fails on any uncaught page error, console error, failed request, missing file or request to another site. The page is served from the repository folder through Playwright, so no web server is needed.
+
+```
+npm install --no-save playwright
+npx playwright install --with-deps chromium
+node test/smoke.mjs                    # or --channel=msedge to use an installed Edge
+```
+
+Screenshots of failed checks go to `test-results/`. CI runs both test suites on every push and pull request.
 
 ## Rebuilding the models
 
