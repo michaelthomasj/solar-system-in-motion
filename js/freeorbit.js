@@ -1,7 +1,8 @@
 // Orbit without a stop at the poles. three.js OrbitControls keeps the camera's tilt between straight down and
 // straight up (180°). This takes over one-finger and left-button rotation and does the same turntable motion,
 // with the same speed and damping, but carries on over a pole: the view then continues upside down, and
-// horizontal drags turn the other way round the axis so they still follow the finger. Zoom and pan stay with
+// horizontal drags turn the other way round the axis so the near side of the scene still moves with the finger
+// (the far side moves against it, as on any turntable and as in OrbitControls). Zoom and pan stay with
 // OrbitControls (its rotation is switched off).
 function freeOrbit(ctl, cam, axis){
   const el = ctl.domElement, ax = axis.clone().normalize();
