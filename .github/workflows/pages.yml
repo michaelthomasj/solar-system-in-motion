@@ -12,11 +12,8 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       # This repository uses SHA-256 object IDs, which actions/checkout does not fetch, so check out with plain git
       - name: Check out
@@ -31,5 +28,14 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
+  # Deploying from a separate job, as GitHub's own Pages template does: a deploy in the same job as the upload
+  # sometimes failed with "No artifacts named github-pages were found" although the upload had finished
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
