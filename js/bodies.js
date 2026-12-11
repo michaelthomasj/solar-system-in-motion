@@ -360,7 +360,8 @@ let driftFactor = 0.02;
 const trails = [];
 function makeTrail(b, step, maxPts){
   const geo = new THREE.BufferGeometry();
-  const pos = new Float32Array(maxPts*3), col = new Float32Array(maxPts*3);
+  // one slot more than the stored points: the last vertex is the body's position now, so the line always reaches it
+  const pos = new Float32Array((maxPts+1)*3), col = new Float32Array((maxPts+1)*3);
   geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
   geo.setAttribute('color', new THREE.BufferAttribute(col,3));
   geo.setDrawRange(0,0);
@@ -375,7 +376,7 @@ for(const b of bodies){
   else if(b.kind==="Moon") makeTrail(b, Math.abs(b.P)/48, 480);
   else makeTrail(b, b.P/(b.small ? 360 : 150), 1200);
 }
-const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
+const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), sunZero = new THREE.Vector3();
 function worldAt(b, t, sunAtT, out){
   if(b.name==="Sun") return out.copy(sunAtT);
   if(b.kind==="Moon"){ helio(b.parent.el, t, tmpA); moonOffset(b, t, tmpB); return out.copy(sunAtT).add(tmpA).add(tmpB); }
@@ -404,17 +405,21 @@ function updateTrails(t){
   if(sunWorld.distanceTo(trailOrigin) > 40000){ trailOrigin.copy(sunWorld); trails.forEach(tr=>tr.dirty=true); }
   for(const tr of trails){
     tr.line.position.copy(trailOrigin).sub(sunWorld);
-    if(!tr.dirty) continue;
-    const pos = tr.geo.attributes.position.array, col = tr.geo.attributes.color.array, L = tr.pts.length;
+    const posA = tr.geo.attributes.position, pos = posA.array, L = tr.pts.length;
+    if(L === 0){ if(tr.dirty){ tr.geo.setDrawRange(0,0); tr.dirty = false; } continue; }
+    // stored points are sampled every `step` days, up to a step behind the clock; the head vertex closes that gap each frame
+    const h = tr.b.pos ?? sunZero;
+    pos[L*3]=h.x+sunWorld.x-trailOrigin.x; pos[L*3+1]=h.y+sunWorld.y-trailOrigin.y; pos[L*3+2]=h.z+sunWorld.z-trailOrigin.z;
+    if(!tr.dirty){ posA.updateRange.offset = L*3; posA.updateRange.count = 3; posA.needsUpdate = true; continue; }
+    const col = tr.geo.attributes.color.array;
     const strength = tr.b.kind==="Moon" ? 0.55 : 0.9;
-    for(let i=0;i<L;i++){
-      const p = tr.pts[i];
-      pos[i*3]=p.x-trailOrigin.x; pos[i*3+1]=p.y-trailOrigin.y; pos[i*3+2]=p.z-trailOrigin.z;
+    for(let i=0;i<=L;i++){
+      if(i < L){ const p = tr.pts[i]; pos[i*3]=p.x-trailOrigin.x; pos[i*3+1]=p.y-trailOrigin.y; pos[i*3+2]=p.z-trailOrigin.z; }
       const f = Math.pow(i/L,1.6)*strength;
       col[i*3]=tr.c.r*f; col[i*3+1]=tr.c.g*f; col[i*3+2]=tr.c.b*f;
     }
-    tr.geo.attributes.position.needsUpdate = true; tr.geo.attributes.color.needsUpdate = true;
-    tr.geo.setDrawRange(0,L); tr.dirty = false;
+    posA.updateRange.offset = 0; posA.updateRange.count = -1; posA.needsUpdate = true; tr.geo.attributes.color.needsUpdate = true;
+    tr.geo.setDrawRange(0,L+1); tr.dirty = false;
   }
 }
 function clearTrails(){ trails.forEach(tr=>{tr.pts.length=0; tr.last=null; tr.dirty=true;}); }
