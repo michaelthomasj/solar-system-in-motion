@@ -373,7 +373,7 @@ function makeTrail(b, step, maxPts){
 }
 for(const b of bodies){
   if(b.name==="Sun") makeTrail(b, 4, 1200);
-  else if(b.kind==="Moon") makeTrail(b, Math.abs(b.P)/48, 480);
+  else if(b.kind==="Moon") makeTrail(b, Math.abs(b.P)/128, 1280);   // 128 points per orbit: corners stay under a pixel when an orbit fills the screen
   else makeTrail(b, b.P/(b.small ? 360 : 150), 1200);
 }
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), sunZero = new THREE.Vector3();
