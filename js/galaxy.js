@@ -170,7 +170,7 @@ function renderGalPanel(){
 }
 function setGalMode(on){
   if(on && skyMode) setSkyMode(false);
-  galMode = on;
+  galMode = on; eclPanel = false;
   $('galBtn').setAttribute('aria-pressed', on); $('galBtn').textContent = on ? 'Back to Solar System' : 'Milky Way';
   controls.enabled = !on && !skyMode; galControls.enabled = on;
   labelLayer.hidden = on || skyMode; galLabelLayer.hidden = !on;

@@ -393,6 +393,7 @@ function skyDirOf(b){
   return skyObjs.find(o => o.b === b);
 }
 function skyLookAt(b){
+  if(eclPanel) renderSkyPanel();   // picking an object in the sky closes the eclipse list (other panels stay)
   const o = skyDirOf(b); if(!o) return;
   skyAnim = {t:0, y0:skyYaw, p0:skyPitch, yaw:o.az*D2R, pitch:Math.max(-80, Math.min(85, o.altApp))*D2R};
   skySel = o; refreshSkyList(true);
@@ -576,6 +577,7 @@ syncPlaceSel();
 let speedBeforeSky = null;
 function setSkyMode(on){
   if(on && galMode) setGalMode(false);
+  eclPanel = false;   // leaving or entering the sky view closes the eclipse list
   skyMode = on;
   $('skyBtn').setAttribute('aria-pressed', on);
   $('skyBtn').textContent = on ? 'Back to space' : 'Sky view';

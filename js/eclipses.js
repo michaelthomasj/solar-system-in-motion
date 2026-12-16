@@ -222,7 +222,8 @@ function goEclipse(e, watch){
   anim = {t:0, fromTarget:controls.target.clone(), fromDist:camera.position.distanceTo(controls.target), toDist:b.size*(e.lunar ? 5 : 3.2),
           fromDir:camera.position.clone().sub(controls.target).normalize(), toDir:dir.add(new THREE.Vector3(0, 0.15, 0)).normalize()};
 }
-$('eclBtn').addEventListener('click', () => renderEclipses());
+// the button toggles the list
+$('eclBtn').addEventListener('click', () => { if(!eclPanel) return renderEclipses(); eclPanel = false; skyMode ? renderSkyPanel() : renderInfo(); });
 tog('tCones', v => {
   showCones = v;
   if(v && !trueSizes){ $('scaleSel').value = '1'; $('scaleSel').dispatchEvent(new Event('change')); }
