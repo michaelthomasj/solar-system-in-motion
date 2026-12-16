@@ -46,15 +46,15 @@ function freeOrbit(ctl, cam, axis){
   const end = e => { pointers.delete(e.pointerId); if(drag && e.pointerId === drag.id) drag = null; };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); el.addEventListener('lostpointercapture', end);
 
-  // Each frame applies a share of what is pending and keeps the rest, which gives OrbitControls' glide
-  (function tick(){
-    requestAnimationFrame(tick);
+  // Each frame applies a share of what is pending and keeps the rest, which gives OrbitControls' glide.
+  // main.js calls this at the start of its frame, before the camera follows its target and the scene is drawn.
+  beforeFrame.push(() => {
     if(!ctl.enabled){ pending = [0, 0]; return; }
     if(Math.abs(pending[0]) + Math.abs(pending[1]) < 1e-6) return;
     const f = ctl.enableDamping ? ctl.dampingFactor : 1;
     apply(pending[0]*f, pending[1]*f);
     pending[0] *= 1 - f; pending[1] *= 1 - f;
-  })();
+  });
 }
 freeOrbit(controls, camera, new THREE.Vector3(0, 1, 0));
 freeOrbit(galControls, galCam, new THREE.Vector3(0, 1, 0));

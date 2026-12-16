@@ -244,7 +244,11 @@ function searchRender(){
   sIdx = 0;
   sList.innerHTML = sHits.length ? sHits.map((e, i) => `<button type="button" data-i="${i}" class="${i === 0 ? 'on' : ''}"><b>${e.name}</b><span>${e.kind}</span></button>`).join('') : '<div class="none">No match</div>';
   sList.hidden = false;
-  sList.querySelectorAll('[data-i]').forEach(b => b.addEventListener('mousedown', ev => { ev.preventDefault(); pickSearch(+b.dataset.i); }));
+  // mousedown's default would move focus off the input; the pick itself happens on click, which mouse, touch and keyboard all give
+  sList.querySelectorAll('[data-i]').forEach(b => {
+    b.addEventListener('mousedown', ev => ev.preventDefault());
+    b.addEventListener('click', () => pickSearch(+b.dataset.i));
+  });
 }
 function pickSearch(i){ const e = sHits[i]; if(!e) return; sList.hidden = true; sIn.value = ''; sIn.blur(); e.go(); }
 sIn.addEventListener('input', searchRender);
@@ -254,7 +258,11 @@ sIn.addEventListener('keydown', e => {
   else if(e.key === 'Enter'){ e.preventDefault(); pickSearch(sIdx); }
   else if(e.key === 'Escape'){ sList.hidden = true; sIn.blur(); }
 });
-sIn.addEventListener('blur', () => setTimeout(() => sList.hidden = true, 150));
+// The list closes when a press lands outside the search box, or when focus moves to something outside it (Tab).
+// No timer: a press on a result is inside the box, so the list is still there when its click arrives.
+const sBox = sIn.closest('.searchrow');
+document.addEventListener('pointerdown', e => { if(!sBox.contains(e.target)) sList.hidden = true; }, true);
+sBox.addEventListener('focusout', e => { if(e.relatedTarget && !sBox.contains(e.relatedTarget)) sList.hidden = true; });
 
 // ---- Guided tour ----
 const tourEl = document.createElement('div'); tourEl.id = 'tour'; tourEl.hidden = true; document.body.appendChild(tourEl);

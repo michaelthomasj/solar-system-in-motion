@@ -28,7 +28,7 @@ canvas.addEventListener('pointerup', e => {
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1, y:-(e.clientY-r.top)/r.height*2+1}, camera);
   const hit = ray.intersectObjects(pickables, false)[0];
-  if(hit) focusOn(hit.object.userData.body);
+  if(hit){ focusOn(hit.object.userData.body); canvas.dispatchEvent(new CustomEvent('bodypicked')); }
 });
 
 function resize(){
@@ -59,7 +59,10 @@ function placeLabel(el, world, show){
 
 let lastFrame = performance.now(), infoTick = 0;
 renderInfo();
+// steps other scripts run at the start of every frame (freeorbit.js)
+const beforeFrame = [];
 function frame(now){
+  for(const step of beforeFrame) step();
   const dt = Math.min(0.1, (now - lastFrame)/1000); lastFrame = now;
   if(playing){
     const dd = dt*daysPerSec*timeDir;

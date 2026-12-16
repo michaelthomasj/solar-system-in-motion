@@ -40,20 +40,14 @@
   $('searchIn').addEventListener('keydown', e => { if(e.key === 'Enter') chosen(); }, true);
 
   // A tap on empty space in the scene (not a drag) closes the menus and collapses the details. A tap on a body
-  // selects it (main.js), so it also brings a closed sheet back.
+  // selects it (main.js, which announces it with 'bodypicked'), so it also brings a closed sheet back.
   let down = null;
-  const canvas = $('scene'), pick = new THREE.Raycaster();
+  const canvas = $('scene');
+  canvas.addEventListener('bodypicked', chosen);
   canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
   canvas.addEventListener('pointerup', e => {
     if(!down || !PHONE.matches) return;
-    if(Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 8){
-      open(null); set('m-full', false);
-      if(!skyMode && !galMode){
-        const r = canvas.getBoundingClientRect();
-        pick.setFromCamera({x: (e.clientX - r.left)/r.width*2 - 1, y: -(e.clientY - r.top)/r.height*2 + 1}, camera);
-        if(pick.intersectObjects(pickables, false).length) chosen();
-      }
-    }
+    if(Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 8){ open(null); set('m-full', false); }
     down = null;
   });
   addEventListener('keydown', e => { if(e.key === 'Escape' && PHONE.matches){ open(null); set('m-full', false); } });
